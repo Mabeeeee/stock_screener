@@ -148,23 +148,63 @@ def test_single_pricing_listing_per_instrument(session):
 
 def test_existing_database_is_backed_up_before_migrating(tmp_path):
     path = tmp_path / "db.sqlite"
-    v1 = bundled_migrations()
-    migrate(path, v1)
-    extra = Migration(len(v1) + 1, "9999_test.sql", "ALTER TABLE pocket ADD COLUMN color TEXT;")
-    assert migrate(path, [*v1, extra]) == len(v1) + 1
-    assert len(list((tmp_path / "backups").glob("db-v1-*.sqlite"))) == 1
+    bundled = bundled_migrations()
+    migrate(path, bundled)
+    last = bundled[-1].version
+    extra = Migration(last + 1, "9999_test.sql", "ALTER TABLE pocket ADD COLUMN color TEXT;")
+    assert migrate(path, [*bundled, extra]) == last + 1
+    assert len(list((tmp_path / "backups").glob(f"db-v{last}-*.sqlite"))) == 1
 
 
 def test_failed_migration_is_rolled_back(tmp_path):
     path = tmp_path / "db.sqlite"
-    v1 = bundled_migrations()
-    migrate(path, v1)
-    broken = Migration(2, "0002_broken.sql", "CREATE TABLE ok (x);\nNOT SQL;")
-    with pytest.raises(RuntimeError, match="0002_broken"):
-        migrate(path, [*v1, broken])
+    bundled = bundled_migrations()
+    migrate(path, bundled)
+    last = bundled[-1].version
+    broken = Migration(last + 1, "0099_broken.sql", "CREATE TABLE ok (x);\nNOT SQL;")
+    with pytest.raises(RuntimeError, match="0099_broken"):
+        migrate(path, [*bundled, broken])
     conn = sqlite3.connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == last
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='ok'").fetchone() is None
+
+
+def test_broken_foreign_keys_abort_the_migration(tmp_path):
+    path = tmp_path / "db.sqlite"
+    bundled = bundled_migrations()
+    migrate(path, bundled)
+    orphan = Migration(
+        bundled[-1].version + 1,
+        "0099_orphan.sql",
+        "INSERT INTO listing (instrument_id, mic, currency) VALUES (42, 'XPAR', 'EUR');",
+    )
+    with pytest.raises(RuntimeError, match="clés étrangères"):
+        migrate(path, [*bundled, orphan])
+
+
+def test_migration_0002_keeps_v1_data(tmp_path):
+    """Base en version 1 avec des données : la reconstruction de `instrument` les conserve."""
+    path = tmp_path / "db.sqlite"
+    v1, v2 = bundled_migrations()[:2]
+    migrate(path, [v1])
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO instrument (id, isin, name) VALUES (7, 'FR0000121667', 'ESSILOR')")
+    conn.execute("INSERT INTO listing (instrument_id, mic, currency) VALUES (7, 'XPAR', 'EUR')")
+    conn.commit()
+    conn.close()
+
+    migrate(path, [v1, v2])
+
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA foreign_keys = ON")
+    assert conn.execute("SELECT isin, search_name FROM instrument WHERE id = 7").fetchone() == (
+        "FR0000121667",
+        "essilor",
+    )
+    assert conn.execute("SELECT source FROM listing").fetchone() == ("MANUAL",)
+    conn.execute("INSERT INTO instrument (name) VALUES ('SANS ISIN')")  # ISIN désormais facultatif
+    with pytest.raises(sqlite3.IntegrityError):  # la clé étrangère pointe bien la nouvelle table
+        conn.execute("INSERT INTO listing (instrument_id, mic, currency) VALUES (99, 'X', 'EUR')")
 
 
 def test_newer_database_is_refused(tmp_path):
