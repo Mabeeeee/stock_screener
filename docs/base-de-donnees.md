@@ -11,6 +11,14 @@ l'aperçu Markdown de VS Code.
 | Schéma (source de vérité) | `backend/stock_screener/db/migrations/NNNN_*.sql` |
 | Modèles Python (lecture / écriture) | `backend/stock_screener/db/models.py` |
 | Calcul des positions et du PRU | `backend/stock_screener/domain/positions.py` |
+| Référentiel des valeurs et recherche | voir [referentiel-valeurs.md](referentiel-valeurs.md) |
+
+**Historique du schéma :**
+
+| Version | Script | Contenu |
+|---|---|---|
+| 1 | `0001_initial.sql` | Toutes les tables de base |
+| 2 | `0002_referential.sql` | ISIN facultatif, `search_name`, `listing.market` et `listing.source`, table `app_meta` |
 
 ---
 
@@ -27,6 +35,10 @@ erDiagram
     listing ||--o{ price_bar : "cours"
     pocket ||--o{ pocket_member : ""
     instrument ||--o{ pocket_member : ""
+    app_meta {
+        text key PK "referential.euronext.refreshed_at"
+        text value
+    }
 
     account {
         int id PK
@@ -37,10 +49,11 @@ erDiagram
     }
     instrument {
         int id PK
-        text isin UK "FR0000121667"
+        text isin UK "FR0000121667 (NULL si inconnu)"
         text name "ESSILORLUXOTTICA"
         text kind "STOCK | ETF | OTHER"
         text country "FR"
+        text search_name "essilorluxottica (normalisé)"
     }
     listing {
         int id PK
@@ -49,6 +62,8 @@ erDiagram
         text ticker UK "EL.PA (NULL = non résolu)"
         text currency "EUR, USD..."
         int is_pricing "1 = cotation de référence"
+        text market "Euronext Paris, NASDAQ..."
+        text source "EURONEXT | YAHOO | MANUAL"
     }
     trade {
         int id PK
@@ -100,10 +115,17 @@ erDiagram
 ```
 
 **En résumé :**
-- **`instrument`** = *ce que tu possèdes* (un ISIN). **`listing`** = *où ça se cote* (une
-  place, un ticker, une devise). La position est calculée par instrument : acheter à Paris et
-  revendre à Francfort, c'est la même ligne.
+- **`instrument`** = *une valeur* (identifiée par son ISIN quand on le connaît).
+  **`listing`** = *où elle se cote* (une place, un ticker, une devise). La position est
+  calculée par instrument : acheter à Paris et revendre à Francfort, c'est la même ligne.
+- `instrument` contient **tout le référentiel** (≈ 1 800 valeurs Euronext + celles ajoutées
+  depuis Yahoo), pas seulement les valeurs détenues : ce sont les transactions qui disent ce
+  que tu possèdes.
+- L'ISIN est **facultatif** : une valeur trouvée par son nom sur Yahoo n'en a pas de fiable.
+  Il est complété plus tard (liste Euronext, avis Fortuneo).
 - Une seule cotation par valeur a `is_pricing = 1` : c'est elle qui fournit les cours.
+- **`app_meta`** : petites informations internes en clé / valeur (date de la dernière mise à
+  jour du référentiel…).
 - **`trade`** est le journal. Aucune table ne stocke de quantité ni de PRU : ils sont
   **toujours recalculés** à partir du journal (voir §4).
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
@@ -117,7 +139,9 @@ flowchart LR
     PDF["Avis d'opérations PDF"] -->|import| T[(trade)]
     TTFPDF["Avis de TTF PDF"] -->|import| X[(ttf)]
     SAISIE["Saisie manuelle"] -->|OPENING, BUY, SELL| T
-    PDF -->|ISIN + place| I[(instrument)] & L[(listing)]
+    EN["Liste Euronext"] -->|mise à jour| I[(instrument)] & L[(listing)]
+    YH["Recherche Yahoo"] -->|ajout à la demande| I & L
+    PDF -->|ISIN → valeur| I
     SAISIE -->|recherche| I
     YF["yfinance"] -->|cours| B[(price_bar)]
     UI["Poches (UI)"] --> P[(pocket / pocket_member)]
@@ -173,8 +197,8 @@ flowchart TD
     E -- oui --> H{Base déjà<br/>utilisée ? version > 0}
     H -- oui --> I[Copie dans backups/]
     H -- non --> J
-    I --> J["Pour chaque script NNNN :<br/>BEGIN → SQL → user_version = NNNN → COMMIT"]
-    J -- échec --> K[/ROLLBACK : la base reste<br/>à la version précédente/]
+    I --> J["Pour chaque script NNNN :<br/>BEGIN → SQL → contrôle des clés étrangères<br/>→ user_version = NNNN → COMMIT"]
+    J -- "échec (SQL ou clé rompue)" --> K[/ROLLBACK : la base reste<br/>à la version précédente/]
     J -- succès --> OK
 ```
 
@@ -185,17 +209,37 @@ flowchart TD
    échoue si les deux divergent.
 3. Chaque script s'exécute dans une transaction : une migration est appliquée entièrement ou
    pas du tout.
+4. Pendant une migration, les clés étrangères sont désactivées (pour pouvoir reconstruire une
+   table), puis **vérifiées** (`PRAGMA foreign_key_check`) avant de valider : une migration
+   qui laisserait une référence cassée est annulée.
 
-**Exemple :** ajouter une couleur aux poches.
+**Exemple simple :** ajouter une colonne (une couleur aux poches).
 
 ```sql
--- backend/stock_screener/db/migrations/0002_pocket_color.sql
+-- backend/stock_screener/db/migrations/0003_pocket_color.sql
 ALTER TABLE pocket ADD COLUMN color TEXT;
 ```
 ```python
 # db/models.py, classe Pocket
 color: str | None = None
 ```
+
+**Exemple réel, plus délicat :** `0002` rend `instrument.isin` facultatif. SQLite ne sait pas
+retirer un `NOT NULL` avec `ALTER TABLE` : il faut **reconstruire la table**.
+
+```mermaid
+flowchart LR
+    A["CREATE TABLE instrument_new<br/>(nouvelle définition)"] --> B["INSERT INTO instrument_new<br/>SELECT … FROM instrument"]
+    B --> C["DROP TABLE instrument"]
+    C --> D["ALTER TABLE instrument_new<br/>RENAME TO instrument"]
+    D --> E{"foreign_key_check"}
+    E -- ok --> F([COMMIT])
+    E -- "référence cassée" --> G([ROLLBACK])
+```
+
+Les `id` sont recopiés à l'identique : les cotations, transactions et poches qui pointent vers
+`instrument` restent valides. Le test `test_migration_0002_keeps_v1_data` le vérifie sur une
+base en version 1 remplie.
 
 **Restaurer une sauvegarde :** quitter l'app, puis remplacer `stock_screener.sqlite` par un
 fichier de `backups/` (le nom indique la version d'origine et la date).
@@ -205,6 +249,9 @@ fichier de `backups/` (le nom indique la version d'origine et la date).
 sqlite3 ~/Library/Application\ Support/StockScreener/stock_screener.sqlite
 sqlite> .tables
 sqlite> SELECT kind, executed_at, quantity, net_eur FROM trade ORDER BY executed_at;
+sqlite> SELECT i.name, l.ticker, l.market FROM instrument i
+   ...>   JOIN listing l ON l.instrument_id = i.id AND l.is_pricing WHERE i.search_name LIKE '%essilor%';
+sqlite> SELECT * FROM app_meta;
 ```
 Ou avec une interface graphique, comme [DB Browser for SQLite](https://sqlitebrowser.org/).
 
