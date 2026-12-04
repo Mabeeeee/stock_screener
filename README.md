@@ -37,7 +37,9 @@ stock_screener/
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
+│       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
+├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
 │   └── src/
 │       ├── lib/                # composants : KpiCard, SegmentedControl, PerfChart, Sparkline…
@@ -49,6 +51,7 @@ stock_screener/
 - En prod : le frontend est buildé en statique et servi par FastAPI sur `127.0.0.1`.
 - Données utilisateur : `~/Library/Application Support/StockScreener/`.
 - Base de données, migrations et calcul du PRU : voir [docs/base-de-donnees.md](docs/base-de-donnees.md).
+- Référentiel des valeurs et recherche : voir [docs/referentiel-valeurs.md](docs/referentiel-valeurs.md).
 
 ### Principes
 
@@ -105,8 +108,10 @@ particulier.
 4. **Contrôles de cohérence** : `qté × cours / taux ≈ brut`, `brut ± frais = net`,
    `assiette × taux = TTF`. Une opération qui échoue est marquée « à vérifier », jamais
    importée en silence : c'est le garde-fou si Fortuneo change sa mise en page.
-5. **ISIN + place → ticker** : référentiel local Euronext, puis OpenFIGI (seul l'ISIN est
-   envoyé), puis choix manuel via la barre de recherche ; la correspondance est mémorisée.
+5. **ISIN → valeur** : référentiel local Euronext, puis recherche Yahoo **par ISIN** (seul
+   l'ISIN est envoyé), puis choix manuel via la barre de recherche ; la correspondance est
+   mémorisée. (OpenFIGI, envisagé au départ, a été écarté : voir
+   [docs/referentiel-valeurs.md](docs/referentiel-valeurs.md).)
 6. **Dédoublonnage** : par `Référence` pour les opérations, par (compte, ISIN, date) pour la TTF.
 7. **Aperçu puis import** : statut par ligne (nouvelle, déjà importée, à vérifier, valeur
    inconnue), validation par l'utilisateur.
@@ -144,8 +149,8 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [ ] Cache des cours et rafraîchissement (au lancement + périodique pendant la séance)
 - [x] Calculs du domaine : quantité, PRU frais inclus, plus-value réalisée, rejeu à une date
 - [ ] Calculs du domaine avec les cours : valeur, plus-value latente, perf. jour/période, poids
-- [ ] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
-- [ ] Correspondance ISIN + place → ticker (référentiel, OpenFIGI, choix manuel mémorisé)
+- [x] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
+- [x] Recherche en ligne (Yahoo) des valeurs hors Euronext, par nom ou par ISIN
 - [ ] Saisie manuelle : position d'ouverture et transactions (achat, vente, frais)
 - [x] ~~**TODO (moi)** : fournir des avis Fortuneo réels~~ (opérations, plusieurs valeurs, TTF)
 - [ ] Import des avis PDF Fortuneo (opérations + TTF), voir « Import des transactions »

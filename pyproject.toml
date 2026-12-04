@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn>=0.32",
     "pywebview>=5.3",
     "sqlmodel>=0.0.50",
+    "yfinance>=1.8.0",
 ]
 
 [project.scripts]
