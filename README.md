@@ -64,13 +64,14 @@ stock_screener/
 ## Roadmap
 
 ### Phase 0 — Fondations
-- [ ] Projet Python avec `uv` (`pyproject.toml`, ruff, pytest)
-- [ ] Projet frontend Vite + Svelte + TS
-- [ ] `app.py` : FastAPI dans un thread + fenêtre pywebview (dev et prod)
-- [ ] Design tokens (Inter, `#1D46D6`, hausse `#0B7A4B`, baisse `#B54708`, gris, rayons)
-- [ ] Shell de l'app : barre de navigation (Vue d'ensemble / Poches / Analyse / Recherche avancée),
+- [x] Projet Python avec `uv` (`pyproject.toml`, ruff, pytest)
+- [x] Projet frontend Vite + Svelte + TS
+- [x] `app.py` : FastAPI dans un thread + fenêtre pywebview (dev et prod)
+- [x] Design tokens (Inter, accent `#2457F5`, hausse `#0B7A4B`, baisse `#B54708`, gris, rayons)
+- [x] Shell de l'app : barre de navigation (Vue d'ensemble / Poches / Analyse / Recherche avancée),
       horodatage « Cours au … »
-- [ ] Composants de base : `SegmentedControl`, `KpiCard`, `Sparkline`, tableau, modale
+- [x] Composants de base : `SegmentedControl`, `Kpi`, `Card`, `Sparkline`, `Button`, tableau, modale
+      (catalogue visible sur `#/composants`)
 
 ### Phase 1 — Données et portefeuille
 - [ ] Schéma SQLite : instruments, transactions, poches, appartenances, cache de cours
@@ -131,10 +132,15 @@ stock_screener/
 
 ## Développement
 
-> À compléter en phase 0.
+Prérequis : [Homebrew](https://brew.sh), puis `brew install uv node`.
 
 ```bash
-uv sync                     # dépendances Python
-cd frontend && npm install  # dépendances frontend
-uv run stock-screener --dev # lance l'app en mode dev
+make install   # dépendances Python (uv) et frontend (npm)
+make dev       # app en mode dev : fenêtre native + Vite (hot reload) + API sur :8765
+make run       # app comme en prod : build du frontend, servi par FastAPI
+make serve     # serveur seul, à ouvrir dans un navigateur
+make check     # lint (ruff, svelte-check) + tests — à lancer avant chaque commit
 ```
+
+- En mode dev, la fenêtre a l'inspecteur web activé (clic droit › Inspecter l'élément).
+- Catalogue des composants : `#/composants` (hors navigation).
