@@ -14,6 +14,7 @@ from stock_screener.domain.enums import (
     AccountKind,
     BarInterval,
     InstrumentKind,
+    ListingSource,
     Source,
     TradeKind,
 )
@@ -33,10 +34,11 @@ class Instrument(SQLModel, table=True):
     __tablename__ = "instrument"
 
     id: int | None = Field(default=None, primary_key=True)
-    isin: str = Field(unique=True)
+    isin: str | None = Field(default=None, unique=True)  # inconnu si trouvée par nom sur Yahoo
     name: str
     kind: InstrumentKind = Field(default=InstrumentKind.STOCK, sa_type=EnumText(InstrumentKind))
     country: str | None = None
+    search_name: str = ""  # nom normalisé, voir referential/normalize.py
 
 
 class Listing(SQLModel, table=True):
@@ -48,6 +50,8 @@ class Listing(SQLModel, table=True):
     ticker: str | None = None
     currency: str
     is_pricing: bool = False
+    market: str | None = None  # libellé lisible : "Euronext Growth Paris", "NASDAQ"…
+    source: ListingSource = Field(default=ListingSource.MANUAL, sa_type=EnumText(ListingSource))
 
 
 class Trade(SQLModel, table=True):
@@ -115,3 +119,12 @@ class PriceBar(SQLModel, table=True):
     low: float
     close: float
     volume: int | None = None
+
+
+class AppMeta(SQLModel, table=True):
+    """Réglages et horodatages internes (clé / valeur)."""
+
+    __tablename__ = "app_meta"
+
+    key: str = Field(primary_key=True)
+    value: str

@@ -17,6 +17,8 @@ import uvicorn
 
 from stock_screener import config
 from stock_screener.api import create_app
+from stock_screener.db import open_database
+from stock_screener.referential.background import start_refresh_if_stale
 
 HOST = "127.0.0.1"
 
@@ -44,8 +46,12 @@ def _start_api(port: int, serve_frontend: bool) -> uvicorn.Server:
             f"Frontend introuvable dans {static_dir}. Lance `npm run build` dans frontend/, "
             "ou utilise --dev."
         )
+    engine = open_database()
+    start_refresh_if_stale(engine)
     server = uvicorn.Server(
-        uvicorn.Config(create_app(static_dir), host=HOST, port=port, log_level="warning")
+        uvicorn.Config(
+            create_app(static_dir, engine=engine), host=HOST, port=port, log_level="warning"
+        )
     )
     threading.Thread(target=server.run, daemon=True).start()
     _wait_for_port(port)

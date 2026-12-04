@@ -58,10 +58,15 @@ def migrate(db_path: Path, migrations: list[Migration] | None = None) -> int:
             _backup(conn, db_path, version)
         for migration in pending:
             try:
-                # BEGIN…COMMIT dans le script : la migration et user_version sont atomiques.
-                conn.executescript(
-                    f"BEGIN;\n{migration.sql}\nPRAGMA user_version = {migration.version};\nCOMMIT;"
-                )
+                # Une transaction par migration : script + user_version appliqués ensemble.
+                # Les clés étrangères sont désactivées ici (défaut SQLite), ce qui permet de
+                # reconstruire une table ; on vérifie leur intégrité avant de valider.
+                conn.executescript(f"BEGIN;\n{migration.sql}")
+                broken = conn.execute("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise sqlite3.IntegrityError(f"clés étrangères rompues : {broken[:5]}")
+                conn.execute(f"PRAGMA user_version = {migration.version}")
+                conn.execute("COMMIT")
             except sqlite3.Error as exc:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")

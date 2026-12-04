@@ -28,6 +28,12 @@ class Source(StrEnum):
     FORTUNEO_PDF = "FORTUNEO_PDF"
 
 
+class ListingSource(StrEnum):
+    EURONEXT = "EURONEXT"  # référentiel Euronext téléchargé
+    YAHOO = "YAHOO"  # trouvée par la recherche en ligne
+    MANUAL = "MANUAL"
+
+
 class BarInterval(StrEnum):
     M5 = "5m"
     D1 = "1d"
