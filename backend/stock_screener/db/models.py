@@ -1,0 +1,117 @@
+"""Modèles SQLModel, miroir de `migrations/*.sql`.
+
+Le schéma est défini par les scripts SQL (jamais par `create_all`) ; ces classes servent à
+lire et écrire. Un test vérifie que les deux restent alignés.
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlmodel import Field, SQLModel
+
+from stock_screener.db.types import DecimalText, EnumText, UTCDateTime, utc_now
+from stock_screener.domain.enums import (
+    AccountKind,
+    BarInterval,
+    InstrumentKind,
+    Source,
+    TradeKind,
+)
+
+
+class Account(SQLModel, table=True):
+    __tablename__ = "account"
+
+    id: int | None = Field(default=None, primary_key=True)
+    broker: str
+    number: str
+    kind: AccountKind = Field(sa_type=EnumText(AccountKind))
+    label: str
+
+
+class Instrument(SQLModel, table=True):
+    __tablename__ = "instrument"
+
+    id: int | None = Field(default=None, primary_key=True)
+    isin: str = Field(unique=True)
+    name: str
+    kind: InstrumentKind = Field(default=InstrumentKind.STOCK, sa_type=EnumText(InstrumentKind))
+    country: str | None = None
+
+
+class Listing(SQLModel, table=True):
+    __tablename__ = "listing"
+
+    id: int | None = Field(default=None, primary_key=True)
+    instrument_id: int = Field(foreign_key="instrument.id")
+    mic: str
+    ticker: str | None = None
+    currency: str
+    is_pricing: bool = False
+
+
+class Trade(SQLModel, table=True):
+    __tablename__ = "trade"
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(foreign_key="account.id")
+    instrument_id: int = Field(foreign_key="instrument.id")
+    listing_id: int | None = Field(default=None, foreign_key="listing.id")
+    kind: TradeKind = Field(sa_type=EnumText(TradeKind))
+    executed_at: datetime = Field(sa_type=UTCDateTime)
+    time_known: bool = True
+    quantity: Decimal = Field(sa_type=DecimalText)
+    price: Decimal = Field(sa_type=DecimalText)
+    currency: str
+    fx_rate: Decimal | None = Field(default=None, sa_type=DecimalText)
+    gross_eur: Decimal = Field(sa_type=DecimalText)
+    fees_eur: Decimal = Field(default=Decimal(0), sa_type=DecimalText)
+    net_eur: Decimal = Field(sa_type=DecimalText)
+    source: Source = Field(sa_type=EnumText(Source))
+    source_ref: str | None = None
+    note: str | None = None
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+
+
+class Ttf(SQLModel, table=True):
+    __tablename__ = "ttf"
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(foreign_key="account.id")
+    instrument_id: int = Field(foreign_key="instrument.id")
+    trade_date: date
+    quantity: Decimal = Field(sa_type=DecimalText)
+    base_eur: Decimal = Field(sa_type=DecimalText)
+    rate: Decimal = Field(sa_type=DecimalText)
+    amount_eur: Decimal = Field(sa_type=DecimalText)
+    source: Source = Field(sa_type=EnumText(Source))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+
+
+class Pocket(SQLModel, table=True):
+    __tablename__ = "pocket"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    sort_order: int = 0
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+
+
+class PocketMember(SQLModel, table=True):
+    __tablename__ = "pocket_member"
+
+    pocket_id: int = Field(foreign_key="pocket.id", primary_key=True)
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+
+
+class PriceBar(SQLModel, table=True):
+    __tablename__ = "price_bar"
+
+    listing_id: int = Field(foreign_key="listing.id", primary_key=True)
+    interval: BarInterval = Field(sa_type=EnumText(BarInterval), primary_key=True)
+    ts: datetime = Field(sa_type=UTCDateTime, primary_key=True)
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: int | None = None

@@ -33,3 +33,8 @@ def data_dir() -> Path:
     path = Path.home() / "Library" / "Application Support" / APP_NAME
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def database_path() -> Path:
+    """Base SQLite de l'utilisateur."""
+    return data_dir() / "stock_screener.sqlite"
