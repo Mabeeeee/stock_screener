@@ -36,7 +36,7 @@ stock_screener/
 │       ├── api/                # routes FastAPI (portfolio, pockets, instruments, quotes…)
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
-│       ├── importers/          # import CSV Fortuneo
+│       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       └── db/                 # modèles SQLModel, migrations, cache
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
 │   └── src/
@@ -59,6 +59,68 @@ stock_screener/
 - Données yfinance : non officielles, différées d'environ 15 min, susceptibles de casser.
   Le cache SQLite permet de continuer à fonctionner hors ligne.
 
+### Import des transactions
+
+Trois sources alimentent le journal de transactions :
+
+| Source | Usage |
+|---|---|
+| Saisie manuelle d'une position | Reprendre l'historique ancien (point de départ) |
+| Avis d'opérations PDF Fortuneo | Toutes les nouvelles transactions, à la seconde près |
+| Avis récapitulatifs de TTF (PDF) | Taxe sur les transactions financières, pour un PRU exact |
+
+Les dividendes n'ont pas de source pour l'instant (pas d'avis PDF trouvé) : à traiter plus tard.
+
+**Pourquoi pas le CSV Fortuneo.** L'export CSV ne donne pas l'heure d'exécution : impossible
+de savoir dans quel ordre ont eu lieu deux opérations du même jour. Les avis d'opérations PDF
+donnent l'heure, l'ISIN, une référence unique, le détail des frais, le taux de change et la
+place d'exécution.
+
+**Saisie manuelle.** Un bouton « Importer manuellement une valeur » au-dessus du tableau des
+positions (Vue d'ensemble) : recherche de la valeur, quantité, PRU (frais inclus), date
+d'ouverture (facultative, mais sans elle pas de performance historique) et poche (facultative).
+Pour respecter le principe du journal, la saisie crée une **transaction d'ouverture**
+(quantité × PRU à une date) : PRU, performances et ventes ultérieures fonctionnent sans cas
+particulier.
+
+**Format des avis Fortuneo** (constaté sur des avis réels, PDF texte, pas de scan) :
+- un avis couvre une séance et peut contenir plusieurs valeurs et plusieurs opérations par
+  valeur ; l'en-tête de valeur `NOM (ISIN)` n'est **pas répété** quand ses opérations
+  continuent sur la page suivante ;
+- chaque opération : date + `Référence`, heure, sens (achat/vente), modalité, place
+  (Euronext Paris, Amsterdam, Francfort, NASDAQ…), quantité, cours (2 ou 3 décimales, en
+  devise), taux de change si devise étrangère, montant brut €, courtage, montant net € ;
+- la date de l'avis n'est pas celle des opérations, et les opérations ne sont **pas triées
+  par heure** : on trie toujours sur la date et l'heure de chaque opération ;
+- la TTF n'y figure pas : elle fait l'objet d'un avis récapitulatif séparé, **par valeur et
+  par jour** (quantité compensée, assiette, taux, montant), sans référence d'ordre ;
+- les fichiers s'appellent tous `Ereleve (n).pdf` et se téléchargent un par un.
+
+**Chaîne d'import :**
+1. **Extraction** du texte avec `pdfplumber`, sans en-têtes ni pieds de page.
+2. **Détection** du type d'avis par son titre : opérations, TTF ou inconnu (listé, ignoré).
+3. **Lecture ligne à ligne** : la valeur en cours suit d'une page à l'autre ; nombres au
+   format français (espaces insécables, virgule décimale).
+4. **Contrôles de cohérence** : `qté × cours / taux ≈ brut`, `brut ± frais = net`,
+   `assiette × taux = TTF`. Une opération qui échoue est marquée « à vérifier », jamais
+   importée en silence : c'est le garde-fou si Fortuneo change sa mise en page.
+5. **ISIN + place → ticker** : référentiel local Euronext, puis OpenFIGI (seul l'ISIN est
+   envoyé), puis choix manuel via la barre de recherche ; la correspondance est mémorisée.
+6. **Dédoublonnage** : par `Référence` pour les opérations, par (compte, ISIN, date) pour la TTF.
+7. **Aperçu puis import** : statut par ligne (nouvelle, déjà importée, à vérifier, valeur
+   inconnue), validation par l'utilisateur.
+
+**TTF et PRU.** La TTF est stockée à part et répartie, au calcul du PRU, sur les achats de la
+valeur ce jour-là au prorata des montants. L'ordre d'import des avis n'a donc pas d'importance.
+L'aperçu signale un achat d'une grande capitalisation française sans TTF, ou une TTF sans achat.
+
+**Interface.** Glisser-déposer de plusieurs PDF et **« Importer un dossier »** (tous les
+`Ereleve*.pdf` d'un dossier, ceux déjà importés sont ignorés).
+
+**Données personnelles.** Seul le numéro de compte est conservé (distinguer PEA et CTO) ;
+nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests utilisent des avis
+**synthétiques** reproduisant la structure réelle : aucun avis réel dans le dépôt.
+
 ---
 
 ## Roadmap
@@ -74,14 +136,18 @@ stock_screener/
       (catalogue visible sur `#/composants`)
 
 ### Phase 1 — Données et portefeuille
-- [ ] Schéma SQLite : instruments, transactions, poches, appartenances, cache de cours
-- [ ] `PriceProvider` + implémentation yfinance (tickers `.PA`), intraday 5 min, quotidien, hebdo
+- [ ] Schéma SQLite : instruments, transactions (dont ouverture), TTF, poches, appartenances,
+      cache de cours
+- [ ] `PriceProvider` + implémentation yfinance (plusieurs places : Paris, Amsterdam, Francfort,
+      US…), intraday 5 min, quotidien, hebdo
 - [ ] Cache des cours et rafraîchissement (au lancement + périodique pendant la séance)
 - [ ] Calculs du domaine : quantité, PRU, valeur, plus-value latente, perf. jour/période, poids
-- [ ] Saisie manuelle des transactions (achat, vente, frais)
-- [ ] **TODO (moi)** : fournir des exports Fortuneo réels (montants anonymisés si besoin) —
-      portefeuille et historique des opérations
-- [ ] Import CSV Fortuneo, écrit à partir de ces exports
+- [ ] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
+- [ ] Correspondance ISIN + place → ticker (référentiel, OpenFIGI, choix manuel mémorisé)
+- [ ] Saisie manuelle : position d'ouverture et transactions (achat, vente, frais)
+- [x] ~~**TODO (moi)** : fournir des avis Fortuneo réels~~ (opérations, plusieurs valeurs, TTF)
+- [ ] Import des avis PDF Fortuneo (opérations + TTF), voir « Import des transactions »
+- [ ] Répartition de la TTF dans le PRU
 - [ ] Tests unitaires des calculs
 
 ### Phase 2 — Vue d'ensemble
@@ -89,6 +155,8 @@ stock_screener/
 - [ ] Graphique de performance, 8 périodes (Jour, Semaine, 1 mois, 3 mois, 6 mois, YTD, 3 ans, 5 ans)
 - [ ] Bascule % / €
 - [ ] Tableau des positions (Qté, PRU, Cours, Valeur, Perf. totale, Perf. jour, poids) trié par valeur
+- [ ] Bouton « Importer manuellement une valeur » au-dessus du tableau
+- [ ] Écran d'import des avis PDF : glisser-déposer, import d'un dossier, aperçu puis validation
 - [ ] Sparklines de tendance (jour / mois)
 
 ### Phase 3 — Poches
