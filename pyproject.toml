@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
     "pywebview>=5.3",
+    "sqlmodel>=0.0.50",
 ]
 
 [project.scripts]

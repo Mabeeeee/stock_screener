@@ -37,7 +37,7 @@ stock_screener/
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
-│       └── db/                 # modèles SQLModel, migrations, cache
+│       └── db/                 # modèles SQLModel, migrations SQL, cache
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
 │   └── src/
 │       ├── lib/                # composants : KpiCard, SegmentedControl, PerfChart, Sparkline…
@@ -48,6 +48,7 @@ stock_screener/
 - En dev : `vite dev` (hot reload) + FastAPI ; pywebview pointe sur le serveur Vite.
 - En prod : le frontend est buildé en statique et servi par FastAPI sur `127.0.0.1`.
 - Données utilisateur : `~/Library/Application Support/StockScreener/`.
+- Base de données, migrations et calcul du PRU : voir [docs/base-de-donnees.md](docs/base-de-donnees.md).
 
 ### Principes
 
@@ -136,18 +137,19 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
       (catalogue visible sur `#/composants`)
 
 ### Phase 1 — Données et portefeuille
-- [ ] Schéma SQLite : instruments, transactions (dont ouverture), TTF, poches, appartenances,
+- [x] Schéma SQLite : instruments, transactions (dont ouverture), TTF, poches, appartenances,
       cache de cours
 - [ ] `PriceProvider` + implémentation yfinance (plusieurs places : Paris, Amsterdam, Francfort,
       US…), intraday 5 min, quotidien, hebdo
 - [ ] Cache des cours et rafraîchissement (au lancement + périodique pendant la séance)
-- [ ] Calculs du domaine : quantité, PRU, valeur, plus-value latente, perf. jour/période, poids
+- [x] Calculs du domaine : quantité, PRU frais inclus, plus-value réalisée, rejeu à une date
+- [ ] Calculs du domaine avec les cours : valeur, plus-value latente, perf. jour/période, poids
 - [ ] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
 - [ ] Correspondance ISIN + place → ticker (référentiel, OpenFIGI, choix manuel mémorisé)
 - [ ] Saisie manuelle : position d'ouverture et transactions (achat, vente, frais)
 - [x] ~~**TODO (moi)** : fournir des avis Fortuneo réels~~ (opérations, plusieurs valeurs, TTF)
 - [ ] Import des avis PDF Fortuneo (opérations + TTF), voir « Import des transactions »
-- [ ] Répartition de la TTF dans le PRU
+- [x] Répartition de la TTF dans le PRU
 - [ ] Tests unitaires des calculs
 
 ### Phase 2 — Vue d'ensemble

@@ -19,3 +19,10 @@ dist/
 
 # Environnement 
 .env
+
+# Données personnelles : ne jamais versionner
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+Ereleve*.pdf

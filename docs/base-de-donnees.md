@@ -1,0 +1,280 @@
+# Base de données SQLite
+
+Comment l'application stocke ses données, fait évoluer son schéma et calcule les PRU.
+Les schémas sont en [Mermaid](https://mermaid.js.org/) : ils s'affichent sur GitHub et dans
+l'aperçu Markdown de VS Code.
+
+| Quoi | Où |
+|---|---|
+| Fichier de la base | `~/Library/Application Support/StockScreener/stock_screener.sqlite` |
+| Sauvegardes avant migration | `~/Library/Application Support/StockScreener/backups/` (10 dernières) |
+| Schéma (source de vérité) | `backend/stock_screener/db/migrations/NNNN_*.sql` |
+| Modèles Python (lecture / écriture) | `backend/stock_screener/db/models.py` |
+| Calcul des positions et du PRU | `backend/stock_screener/domain/positions.py` |
+
+---
+
+## 1. Les tables et leurs liens
+
+```mermaid
+erDiagram
+    account ||--o{ trade : "contient"
+    account ||--o{ ttf : "est débité de"
+    instrument ||--o{ listing : "est cotée sur"
+    instrument ||--o{ trade : "concerne"
+    instrument ||--o{ ttf : "concerne"
+    listing |o--o{ trade : "place d'exécution"
+    listing ||--o{ price_bar : "cours"
+    pocket ||--o{ pocket_member : ""
+    instrument ||--o{ pocket_member : ""
+
+    account {
+        int id PK
+        text broker "fortuneo"
+        text number "n° de compte"
+        text kind "PEA | CTO"
+        text label
+    }
+    instrument {
+        int id PK
+        text isin UK "FR0000121667"
+        text name "ESSILORLUXOTTICA"
+        text kind "STOCK | ETF | OTHER"
+        text country "FR"
+    }
+    listing {
+        int id PK
+        int instrument_id FK
+        text mic "XPAR, XAMS, XNAS..."
+        text ticker UK "EL.PA (NULL = non résolu)"
+        text currency "EUR, USD..."
+        int is_pricing "1 = cotation de référence"
+    }
+    trade {
+        int id PK
+        int account_id FK
+        int instrument_id FK
+        int listing_id FK "facultatif"
+        text kind "OPENING | BUY | SELL"
+        text executed_at "UTC"
+        int time_known "0 = date seule"
+        decimal quantity
+        decimal price "devise de cotation"
+        text currency
+        decimal fx_rate "devise pour 1 EUR"
+        decimal gross_eur
+        decimal fees_eur
+        decimal net_eur "fait foi pour le PRU"
+        text source "MANUAL | FORTUNEO_PDF"
+        text source_ref "Référence Fortuneo"
+    }
+    ttf {
+        int id PK
+        int account_id FK
+        int instrument_id FK
+        date trade_date "jour de Paris"
+        decimal quantity
+        decimal base_eur
+        decimal rate "0.004"
+        decimal amount_eur
+    }
+    pocket {
+        int id PK
+        text name UK
+        int sort_order
+    }
+    pocket_member {
+        int pocket_id PK
+        int instrument_id PK
+    }
+    price_bar {
+        int listing_id PK
+        text interval PK "5m | 1d | 1wk"
+        text ts PK "UTC"
+        real open
+        real high
+        real low
+        real close
+        int volume
+    }
+```
+
+**En résumé :**
+- **`instrument`** = *ce que tu possèdes* (un ISIN). **`listing`** = *où ça se cote* (une
+  place, un ticker, une devise). La position est calculée par instrument : acheter à Paris et
+  revendre à Francfort, c'est la même ligne.
+- Une seule cotation par valeur a `is_pricing = 1` : c'est elle qui fournit les cours.
+- **`trade`** est le journal. Aucune table ne stocke de quantité ni de PRU : ils sont
+  **toujours recalculés** à partir du journal (voir §4).
+- **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
+  par jour).
+- **`price_bar`** n'est qu'un cache : on peut le vider sans rien perdre.
+
+### Qui écrit quoi
+
+```mermaid
+flowchart LR
+    PDF["Avis d'opérations PDF"] -->|import| T[(trade)]
+    TTFPDF["Avis de TTF PDF"] -->|import| X[(ttf)]
+    SAISIE["Saisie manuelle"] -->|OPENING, BUY, SELL| T
+    PDF -->|ISIN + place| I[(instrument)] & L[(listing)]
+    SAISIE -->|recherche| I
+    YF["yfinance"] -->|cours| B[(price_bar)]
+    UI["Poches (UI)"] --> P[(pocket / pocket_member)]
+    T & X --> CALC{{"domain/positions.py"}}
+    CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
+```
+
+---
+
+## 2. Conventions de stockage
+
+SQLite n'a ni type décimal ni type date. Tout ce qui doit être exact est stocké **en texte** :
+
+| Donnée | Stockée comme | Exemple | Pourquoi |
+|---|---|---|---|
+| Montant, quantité, cours, taux | texte (`Decimal`) | `'1054.28'` | Pas d'erreur d'arrondi des flottants |
+| Horodatage | texte UTC | `'2026-11-20T15:49:47Z'` | Triable, sans ambiguïté d'heure d'été |
+| Date seule | texte | `'2026-11-20'` | |
+| Booléen | entier | `0` / `1` | |
+| Énumération | texte + `CHECK` | `'BUY'` | Lisible dans un outil SQL |
+| Cours en cache (`price_bar`) | `REAL` | `175.1` | Donnée de marché, pas comptable |
+
+Les garde-fous sont dans le code (`db/types.py`) :
+- un montant passé en `float` est **refusé** : il faut utiliser `Decimal` ;
+- un horodatage sans fuseau est **refusé**. Les heures des avis sont celles de Paris et sont
+  converties en UTC à l'écriture : 16:49:47 à Paris le 20/11 devient `15:49:47Z`.
+
+Et dans la base :
+- les **clés étrangères sont activées** (`PRAGMA foreign_keys = ON`) : impossible de créer une
+  transaction sur une valeur inexistante ;
+- `UNIQUE (account_id, source, source_ref)` empêche **d'importer deux fois le même ordre**.
+  Les saisies manuelles (`source_ref` NULL) n'y sont pas soumises ;
+- `UNIQUE (account_id, instrument_id, trade_date)` fait de même pour la TTF ;
+- le mode **WAL** permet de lire pendant une écriture (rafraîchissement des cours).
+
+---
+
+## 3. Migrations : faire évoluer le schéma
+
+Le schéma est défini **uniquement** par les scripts SQL numérotés. SQLite garde le numéro de
+version dans son en-tête (`PRAGMA user_version`).
+
+```mermaid
+flowchart TD
+    A([Lancement de l'app]) --> B{Fichier .sqlite<br/>existe ?}
+    B -- non --> C[Base vide, version 0]
+    B -- oui --> D[Lire user_version]
+    C --> E{Migrations en attente ?}
+    D --> F{version > celle<br/>de l'app ?}
+    F -- oui --> G[/Erreur : base plus récente<br/>que l'application/]
+    F -- non --> E
+    E -- non --> OK([Base prête])
+    E -- oui --> H{Base déjà<br/>utilisée ? version > 0}
+    H -- oui --> I[Copie dans backups/]
+    H -- non --> J
+    I --> J["Pour chaque script NNNN :<br/>BEGIN → SQL → user_version = NNNN → COMMIT"]
+    J -- échec --> K[/ROLLBACK : la base reste<br/>à la version précédente/]
+    J -- succès --> OK
+```
+
+**Règles :**
+1. On **ne modifie jamais** un script déjà livré. Pour changer le schéma, on ajoute
+   `0002_nom.sql`, `0003_…` (numérotation continue, vérifiée au démarrage).
+2. On met à jour `db/models.py` dans le même commit. Le test `test_models_match_sql_schema`
+   échoue si les deux divergent.
+3. Chaque script s'exécute dans une transaction : une migration est appliquée entièrement ou
+   pas du tout.
+
+**Exemple :** ajouter une couleur aux poches.
+
+```sql
+-- backend/stock_screener/db/migrations/0002_pocket_color.sql
+ALTER TABLE pocket ADD COLUMN color TEXT;
+```
+```python
+# db/models.py, classe Pocket
+color: str | None = None
+```
+
+**Restaurer une sauvegarde :** quitter l'app, puis remplacer `stock_screener.sqlite` par un
+fichier de `backups/` (le nom indique la version d'origine et la date).
+
+**Inspecter la base à la main :**
+```bash
+sqlite3 ~/Library/Application\ Support/StockScreener/stock_screener.sqlite
+sqlite> .tables
+sqlite> SELECT kind, executed_at, quantity, net_eur FROM trade ORDER BY executed_at;
+```
+Ou avec une interface graphique, comme [DB Browser for SQLite](https://sqlitebrowser.org/).
+
+---
+
+## 4. Calcul des positions et du PRU
+
+`compute_positions(trades, ttfs, as_of=None)` est une fonction **pure** : elle ne lit pas la
+base, elle reçoit des événements et renvoie les positions. On peut donc la rejouer à
+n'importe quelle date (`as_of`), ce qui servira aux graphiques de performance historique.
+
+### Méthode : coût moyen pondéré, frais inclus
+
+```mermaid
+flowchart TD
+    S([Transactions + TTF d'une valeur]) --> R[Répartir chaque TTF sur les achats<br/>de ce jour-là, au prorata des montants]
+    R --> O[Trier : heure d'exécution → référence → id]
+    O --> L{Événement suivant}
+    L -- "OPENING / BUY" --> A["qté += q<br/>coût += net + TTF répartie"]
+    L -- SELL --> V{"q > qté détenue ?"}
+    V -- oui --> AN[Anomalie OVERSOLD :<br/>historique incomplet]
+    AN --> V2
+    V -- non --> V2["part = coût × q / qté<br/>plus-value réalisée += net − part<br/>qté −= q ; coût −= part"]
+    V2 --> Z{"qté = 0 ?"}
+    Z -- oui --> RZ[coût = 0 : le prochain achat<br/>repart d'un PRU neuf]
+    Z -- non --> L
+    RZ --> L
+    L -- "TTF sans achat" --> T[Anomalie TTF_WITHOUT_BUY<br/>+ ajoutée au coût en fin de journée]
+    T --> L
+    A --> L
+    L -- fin --> P(["PRU = coût / qté"])
+```
+
+**Une vente ne change pas le PRU** : elle retire du coût la part des titres vendus.
+
+### Exemples tirés de tes avis
+
+**EssilorLuxottica, achat + TTF :**
+
+| | Quantité | Coût (€) | PRU (€) |
+|---|---|---|---|
+| Achat 20/11 16:49, net 1 054,28 € | 6 | 1 054,28 | 175,71 |
+| + TTF du 20/11 : 4,20 € | 6 | **1 058,48** | **176,41** |
+
+**NEBIUS, vente puis rachat le même jour** (en supposant 11 titres ouverts à 70 €) :
+
+| | Quantité | Coût (€) | PRU (€) | Plus-value réalisée |
+|---|---|---|---|---|
+| Ouverture | 11 | 770,00 | 70,00 | |
+| Vente 15:48, net 779,91 € | 0 | 0 | — | **+9,91 €** |
+| Achat 19:40, net 691,13 € | 9 | 691,13 | **76,79** | |
+
+Dans l'ordre inverse (achat avant vente), on aurait 20 titres à un PRU mélangé et une autre
+plus-value : c'est pourquoi l'heure d'exécution des PDF compte.
+
+### Règles de tri
+
+1. Heure d'exécution (UTC).
+2. À heure égale : la `Référence` de l'ordre.
+3. Une **ouverture saisie sans heure** est placée à 00:00, heure de Paris : avant toute
+   transaction du même jour.
+
+### Anomalies
+
+Elles sont signalées sur la position, jamais corrigées en silence :
+
+| Anomalie | Cause probable | Effet sur le calcul |
+|---|---|---|
+| `OVERSOLD` | Vente de plus de titres que détenus : historique manquant | Seule la part connue est soldée ; la position est marquée « incomplète » |
+| `TTF_WITHOUT_BUY` | TTF importée sans l'avis d'achat du même jour | Ajoutée au coût (ou en charge si la position est soldée) |
+
+**Hors périmètre pour l'instant :** divisions d'actions et autres opérations sur titres,
+dividendes, solde espèces. Le champ `trade.kind` permettra de les ajouter par migration.
