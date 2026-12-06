@@ -10,6 +10,7 @@ dependencies = [
     "pywebview>=5.3",
     "sqlmodel>=0.0.50",
     "yfinance>=1.8.0",
+    "polars>=2.2.0",
 ]
 
 [project.scripts]
@@ -31,6 +32,8 @@ packages = ["backend/stock_screener"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not network'"
+markers = ["network: appelle de vrais services (Yahoo) ; lancer avec `make test-network`"]
 
 [tool.ruff]
 line-length = 100

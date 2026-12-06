@@ -1,4 +1,4 @@
-.PHONY: install dev run serve test lint format check build-front
+.PHONY: install dev run serve test test-network prices lint format check build-front
 
 install:        ## dépendances Python + frontend
 	uv sync
@@ -18,6 +18,12 @@ build-front:
 
 test:
 	uv run pytest
+
+test-network:   ## tests sur les vrais services (Yahoo), hors `make check`
+	uv run pytest -m network
+
+prices:         ## synchronise les cours dans ta base : make prices [TICKERS="EL.PA NVDA"]
+	uv run python -m stock_screener.prices $(TICKERS)
 
 lint:
 	uv run ruff check
