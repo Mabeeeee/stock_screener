@@ -64,6 +64,7 @@ class Trade(SQLModel, table=True):
     kind: TradeKind = Field(sa_type=EnumText(TradeKind))
     executed_at: datetime = Field(sa_type=UTCDateTime)
     time_known: bool = True
+    date_known: bool = True  # False : ouverture saisie sans date (entre au cours du marché)
     quantity: Decimal = Field(sa_type=DecimalText)
     price: Decimal = Field(sa_type=DecimalText)
     currency: str

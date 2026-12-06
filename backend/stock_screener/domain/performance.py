@@ -9,6 +9,8 @@ Voir docs/calculs.md. Pour chaque pas de temps k (du point k-1 au point k) :
 
 Achats comptés en début de pas, ventes en fin de pas. En % : rendements enchaînés
 (pondéré par le temps) ; en € : somme des gains (le vrai gain, flux neutralisés).
+Une position d'ouverture saisie **sans date** entre au cours du marché (sa valeur au point
+où elle apparaît), pas à son PRU : sinon l'écart PRU / cours passerait pour un gain du jour.
 """
 
 import calendar
@@ -208,6 +210,7 @@ class _Flow:
     instrument_id: int
     inflow: float
     outflow: float
+    at_market: float | None = None  # quantité d'une ouverture sans date (entre au cours)
 
 
 def _flows(accounts: Mapping[int, AccountEvents]) -> list[_Flow]:
@@ -217,6 +220,10 @@ def _flows(accounts: Mapping[int, AccountEvents]) -> list[_Flow]:
         for t in events.trades:
             if t.kind is TradeKind.SELL:
                 flows.append(_Flow(t.executed_at, t.instrument_id, 0.0, float(t.net_eur)))
+            elif t.kind is TradeKind.OPENING and not t.date_known:
+                flows.append(
+                    _Flow(t.executed_at, t.instrument_id, float(t.net_eur), 0.0, float(t.quantity))
+                )
             else:
                 flows.append(_Flow(t.executed_at, t.instrument_id, float(t.net_eur), 0.0))
                 key = (t.instrument_id, paris_date(t.executed_at))
@@ -272,9 +279,13 @@ def evaluate(
         inflow = outflow = 0.0
         while f < len(flows) and flows[f].instant <= instants[k]:
             flow = flows[f]
-            inflow += flow.inflow
+            amount = flow.inflow
+            if flow.at_market is not None:
+                price = priced.get(flow.instrument_id, [None] * len(instants))[k]
+                amount = flow.at_market * price if price is not None else flow.inflow
+            inflow += amount
             outflow += flow.outflow
-            contributions[flow.instrument_id].inflow_eur += flow.inflow
+            contributions[flow.instrument_id].inflow_eur += amount
             contributions[flow.instrument_id].outflow_eur += flow.outflow
             f += 1
         before, after = result[-1].value_eur, sum(values[k].values())

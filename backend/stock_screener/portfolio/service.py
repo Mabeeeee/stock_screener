@@ -85,7 +85,14 @@ def load_scope(
     for t in trades:
         by_account[t.account_id][0].append(
             TradeEvent(
-                t.id, t.instrument_id, t.kind, t.executed_at, t.quantity, t.net_eur, t.source_ref
+                t.id,
+                t.instrument_id,
+                t.kind,
+                t.executed_at,
+                t.quantity,
+                t.net_eur,
+                t.source_ref,
+                t.date_known,
             )
         )
     for t in ttfs:

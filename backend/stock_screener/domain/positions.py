@@ -49,6 +49,7 @@ class TradeEvent:
     quantity: Decimal
     net_eur: Decimal  # achat : débité (frais inclus) ; vente : crédité (frais déduits)
     source_ref: str | None = None
+    date_known: bool = True  # False : ouverture sans date, entre au cours du marché
 
     def __post_init__(self) -> None:
         if self.executed_at.tzinfo is None:
