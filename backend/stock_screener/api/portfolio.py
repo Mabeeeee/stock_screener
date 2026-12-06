@@ -83,7 +83,15 @@ def get_performance(
 
 @router.get("/portfolio/sparklines")
 def get_sparklines(
-    request: Request, session: SessionDep, range: SparkRange = SparkRange.DAY
+    request: Request,
+    session: SessionDep,
+    range: SparkRange = SparkRange.DAY,
+    instrument_ids: Annotated[
+        str | None, Query(description="Ces valeurs, détenues ou non (poche) : 1,2,3")
+    ] = None,
 ) -> dict[int, list[float]]:
-    """Cours (devise de cotation) des positions ouvertes : dernière séance ou un mois."""
-    return service.sparklines(session, range, now=request.app.state.clock())
+    """Cours (devise de cotation) des positions ouvertes, ou de certaines valeurs : dernière
+    séance ou un mois."""
+    return service.sparklines(
+        session, range, now=request.app.state.clock(), instrument_ids=_parse_ids(instrument_ids)
+    )

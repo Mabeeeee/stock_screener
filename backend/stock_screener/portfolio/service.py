@@ -225,10 +225,16 @@ class PortfolioView:
     positions: list[PositionLine]
 
 
-def portfolio(session: Session, now: datetime | None = None) -> PortfolioView:
-    """Positions ouvertes valorisées, triées par valeur décroissante, et totaux."""
+def portfolio(
+    session: Session, now: datetime | None = None, instrument_ids: set[int] | None = None
+) -> PortfolioView:
+    """Positions ouvertes valorisées, triées par valeur décroissante, et totaux.
+
+    `instrument_ids` : limiter à ces valeurs (une poche) ; les poids sont alors relatifs à
+    leur total.
+    """
     now = now or utc_now()
-    scope = load_scope(session, since=now - _MARGIN)
+    scope = load_scope(session, instrument_ids, since=now - _MARGIN)
     held = holdings_at(scope.accounts, now)
     day = _evaluate(scope, Period.DAY, now)
 
@@ -311,16 +317,27 @@ class SparkRange(StrEnum):
 
 
 def sparklines(
-    session: Session, spark_range: SparkRange, now: datetime | None = None
+    session: Session,
+    spark_range: SparkRange,
+    now: datetime | None = None,
+    instrument_ids: set[int] | None = None,
 ) -> dict[int, list[float]]:
-    """Cours (en devise de cotation) des positions ouvertes : dernière séance ou 1 mois."""
+    """Cours (en devise de cotation) : dernière séance ou 1 mois.
+
+    Sans `instrument_ids` : les positions ouvertes. Avec : ces valeurs, détenues ou non
+    (valeurs suivies d'une poche).
+    """
     now = now or utc_now()
-    scope = load_scope(session, since=now - timedelta(days=40))
-    held = holdings_at(scope.accounts, now)
+    scope = load_scope(session, instrument_ids, since=now - timedelta(days=40))
+    if instrument_ids is None:
+        held = holdings_at(scope.accounts, now)
+        wanted = [iid for iid, h in held.items() if h.quantity]
+    else:
+        wanted = sorted(scope.instruments)
     result = {}
-    for iid, h in held.items():
+    for iid in wanted:
         listing = scope.instruments[iid].listing
-        if not h.quantity or listing is None or listing.id is None or not listing.ticker:
+        if listing is None or listing.id is None or not listing.ticker:
             continue
         if spark_range is SparkRange.DAY:
             bars = prices.load_bars(session, listing.id, BarInterval.M5)
