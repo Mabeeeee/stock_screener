@@ -45,7 +45,7 @@ stock_screener/
 ├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
 │   └── src/
-│       ├── lib/                # composants : KpiCard, SegmentedControl, PerfChart, Sparkline…
+│       ├── lib/                # composants (PerfChart, PositionsTable…), formats, état partagé
 │       └── routes/             # overview, pockets, analysis, research
 └── tests/
 ```
@@ -58,6 +58,7 @@ stock_screener/
 - Cours, taux de change et cache : voir [docs/cours.md](docs/cours.md).
 - Valorisation et performances : voir [docs/calculs.md](docs/calculs.md).
 - Saisie manuelle et import des avis PDF : voir [docs/import.md](docs/import.md).
+- Vue d'ensemble (KPI, courbe, positions) : voir [docs/vue-ensemble.md](docs/vue-ensemble.md).
 
 ### Principes
 
@@ -173,14 +174,18 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] Tests unitaires des calculs
 
 ### Phase 2 — Vue d'ensemble
-- [ ] KPI : valeur du portefeuille, plus-value latente (€ et %), variation sur la période
-- [ ] Graphique de performance, 8 périodes (Jour, Semaine, 1 mois, 3 mois, 6 mois, YTD, 3 ans, 5 ans)
-- [ ] Bascule % / €
-- [ ] Tableau des positions (Qté, PRU, Cours, Valeur, Perf. totale, Perf. jour, poids) trié par valeur
-- [x] Bouton « Importer manuellement une valeur » (pour l'instant au-dessus du journal des
-      transactions ; à placer au-dessus du tableau des positions)
+- [x] KPI : valeur du portefeuille, plus-value latente (€ et %), plus-value réalisée,
+      variation sur la période
+- [x] Graphique de performance (Lightweight Charts), 8 périodes (Jour, Semaine, 1 mois, 3 mois,
+      6 mois, YTD, 3 ans, 5 ans), axe du temps à l'heure de Paris, infobulle au survol
+- [x] Bascule % / € (courbe, variation, colonnes Perf.)
+- [x] Tableau des positions (Qté, PRU, Cours, Valeur, Perf. totale, Perf. jour, poids) trié par valeur
+- [x] Bouton « Importer manuellement une valeur » au-dessus du tableau
 - [x] Écran d'import des avis PDF : glisser-déposer, import d'un dossier, aperçu puis validation
-- [ ] Sparklines de tendance (jour / mois)
+- [x] Sparklines de tendance (jour / mois)
+- [x] Journal des transactions dépliable sous les positions ; rechargement à l'arrivée de
+      nouveaux cours ; préférences d'affichage mémorisées (voir docs/vue-ensemble.md)
+- [x] Tests Vitest des fonctions du frontend (heure de Paris, formats)
 
 ### Phase 3 — Poches
 - [ ] Cartes des poches avec variation sur la période et sparkline

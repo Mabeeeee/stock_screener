@@ -15,7 +15,7 @@ remet à jour. Les schémas sont en [Mermaid](https://mermaid.js.org/).
 | Rafraîchissement automatique (thread) | `backend/stock_screener/prices/refresher.py` |
 | Dernier cours et variation du jour | `backend/stock_screener/domain/quotes.py` |
 | Routes HTTP des cours | `backend/stock_screener/api/prices.py` |
-| « Cours au … » et bouton d'actualisation | `frontend/src/lib/components/AppHeader.svelte` |
+| « Cours au … » et bouton d'actualisation | `frontend/src/lib/components/AppHeader.svelte`, état partagé `frontend/src/lib/status.svelte.ts` |
 | Tables `price_bar` et `fx_bar` | voir [base-de-donnees.md](base-de-donnees.md) |
 | Tests | `tests/test_prices.py`, `tests/test_refresher.py` (faux fournisseur : `tests/price_fakes.py`) |
 
@@ -357,8 +357,10 @@ traduit directement), et un horodatage en **secondes UTC** en 5 min.
 
 ## 12. Frontend : « Cours au … » et actualisation
 
-L'en-tête (`AppHeader.svelte`) interroge `/api/status` **toutes les 60 s**, et toutes les
-3 s pendant une mise à jour :
+L'état partagé `status.svelte.ts` (`serverStatus`) interroge `/api/status` **toutes les
+60 s**, et toutes les 3 s pendant une mise à jour. L'en-tête (`AppHeader.svelte`) l'affiche ;
+la Vue d'ensemble se recharge quand `quotes_as_of` change (voir
+[vue-ensemble.md](vue-ensemble.md), § 6) :
 
 | Situation | Affichage |
 |---|---|

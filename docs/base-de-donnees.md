@@ -15,6 +15,7 @@ l'aperçu Markdown de VS Code.
 | Valorisation et performances (avec les cours) | voir [calculs.md](calculs.md) |
 | Cours, taux de change et leur cache | voir [cours.md](cours.md) |
 | Saisie manuelle et import des avis PDF | voir [import.md](import.md) |
+| Vue d'ensemble (affichage) | voir [vue-ensemble.md](vue-ensemble.md) |
 
 **Historique du schéma :**
 

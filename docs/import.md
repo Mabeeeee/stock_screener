@@ -10,7 +10,7 @@ TTF). Pourquoi les avis plutôt que le CSV : voir le README, « Import des trans
 | Lecture des avis (texte, type, nombres, contrôles) | `backend/stock_screener/importers/fortuneo.py` |
 | Aperçu et validation de l'import | `backend/stock_screener/importers/service.py` |
 | Routes HTTP | `backend/stock_screener/api/transactions.py`, `api/imports.py` |
-| Écrans | `frontend/src/routes/Overview.svelte` (journal + bouton), `routes/Import.svelte` |
+| Écrans | `frontend/src/routes/Overview.svelte` (boutons, journal), `routes/Import.svelte` |
 | Modale de saisie, choix d'une valeur | `frontend/src/lib/components/ManualEntryModal.svelte`, `ValuePicker.svelte` |
 | Avis synthétiques des tests | `tests/fortuneo_samples.py` |
 
@@ -51,8 +51,8 @@ du titulaire, présents sur les avis, ne sont jamais lus ni stockés.
 
 ## 3. Saisie manuelle
 
-Bouton **« Importer manuellement une valeur »** dans la carte « Transactions » de la Vue
-d'ensemble. La valeur se choisit avec la recherche du référentiel ; si elle n'y est pas,
+Bouton **« Importer manuellement une valeur »** au-dessus du tableau des positions (Vue
+d'ensemble). La valeur se choisit avec la recherche du référentiel ; si elle n'y est pas,
 « Chercher sur Internet (Yahoo) » la trouve et l'ajoute au référentiel quand on la choisit.
 
 ### Position (quantité + PRU)
@@ -103,8 +103,8 @@ débité ou crédité) ; un écart de plus d'un centime avec le calcul est signa
 
 ### Modifier, supprimer
 
-Le journal (Vue d'ensemble) liste toutes les transactions, de la plus récente à la plus
-ancienne. Une transaction **ne se modifie pas**, sauf sa note : on la supprime et on la
+Le journal (Vue d'ensemble, carte « Transactions », à déplier) liste toutes les transactions,
+de la plus récente à la plus ancienne. Une transaction **ne se modifie pas**, sauf sa note : on la supprime et on la
 ressaisit. Pour une transaction importée, on la supprime puis on réimporte son avis : les
 données restent celles de l'avis.
 
@@ -245,9 +245,9 @@ porte `source = FORTUNEO_PDF` et `source_ref = Référence`, ce que la contraint
 
 ## 6. Écrans
 
-**Vue d'ensemble → carte « Transactions »** : le journal, le bouton « Importer manuellement une
-valeur » (modale, § 3) et un lien « Importer des avis PDF ». Le tableau des positions et les
-KPI arrivent en phase 2 ; le bouton y restera, au-dessus du tableau.
+**Vue d'ensemble** (voir [vue-ensemble.md](vue-ensemble.md)) : les boutons « Importer des
+avis » et « Importer manuellement une valeur » (modale, § 3) sont dans l'en-tête du tableau des
+positions ; le journal des transactions est dans une carte dépliable sous les positions.
 
 **Import des avis** (`#/import`) :
 - zone de **glisser-déposer** (plusieurs PDF), bouton **« Choisir des fichiers »** ;

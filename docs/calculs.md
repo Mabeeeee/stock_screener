@@ -12,6 +12,7 @@ sont décrits dans [cours.md](cours.md), le PRU et le journal de transactions da
 | Lecture de la base, vue d'ensemble, mini-courbes | `backend/stock_screener/portfolio/service.py` |
 | Routes HTTP | `backend/stock_screener/api/portfolio.py` |
 | Types du client | `frontend/src/lib/api.ts` (`Portfolio`, `Performance`…) |
+| Affichage (KPI, courbe, positions) | voir [vue-ensemble.md](vue-ensemble.md) |
 | Tests | `tests/test_calculs.py` (exemples calculés à la main), `tests/test_portfolio.py` |
 
 Les fonctions de `domain/` sont **pures** : elles ne lisent pas la base, elles reçoivent des
