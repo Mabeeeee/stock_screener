@@ -121,6 +121,17 @@ class PriceBar(SQLModel, table=True):
     volume: int | None = None
 
 
+class FxBar(SQLModel, table=True):
+    """Taux de change : unités de `currency` pour 1 € (cache, comme `price_bar`)."""
+
+    __tablename__ = "fx_bar"
+
+    currency: str = Field(primary_key=True)
+    interval: BarInterval = Field(sa_type=EnumText(BarInterval), primary_key=True)
+    ts: datetime = Field(sa_type=UTCDateTime, primary_key=True)
+    close: float
+
+
 class AppMeta(SQLModel, table=True):
     """Réglages et horodatages internes (clé / valeur)."""
 

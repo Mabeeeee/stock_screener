@@ -36,6 +36,7 @@ stock_screener/
 │       ├── api/                # routes FastAPI (portfolio, pockets, instruments, quotes…)
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
+│       ├── prices/             # cache des cours et des taux de change, synchronisation
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
@@ -52,6 +53,7 @@ stock_screener/
 - Données utilisateur : `~/Library/Application Support/StockScreener/`.
 - Base de données, migrations et calcul du PRU : voir [docs/base-de-donnees.md](docs/base-de-donnees.md).
 - Référentiel des valeurs et recherche : voir [docs/referentiel-valeurs.md](docs/referentiel-valeurs.md).
+- Cours, taux de change et cache : voir [docs/cours.md](docs/cours.md).
 
 ### Principes
 
@@ -144,9 +146,11 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 ### Phase 1 — Données et portefeuille
 - [x] Schéma SQLite : instruments, transactions (dont ouverture), TTF, poches, appartenances,
       cache de cours
-- [ ] `PriceProvider` + implémentation yfinance (plusieurs places : Paris, Amsterdam, Francfort,
+- [x] `PriceProvider` + implémentation yfinance (plusieurs places : Paris, Amsterdam, Francfort,
       US…), intraday 5 min, quotidien, hebdo
-- [ ] Cache des cours et rafraîchissement (au lancement + périodique pendant la séance)
+- [x] Cache des cours et des taux de change, synchronisation incrémentale (voir docs/cours.md)
+- [ ] Rafraîchissement automatique (au lancement + périodique pendant la séance) et routes
+      HTTP des cours
 - [x] Calculs du domaine : quantité, PRU frais inclus, plus-value réalisée, rejeu à une date
 - [ ] Calculs du domaine avec les cours : valeur, plus-value latente, perf. jour/période, poids
 - [x] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
@@ -215,6 +219,8 @@ make dev       # app en mode dev : fenêtre native + Vite (hot reload) + API sur
 make run       # app comme en prod : build du frontend, servi par FastAPI
 make serve     # serveur seul, à ouvrir dans un navigateur
 make check     # lint (ruff, svelte-check) + tests — à lancer avant chaque commit
+make prices    # synchronise les cours dans ta base (TICKERS="EL.PA NVDA" pour en choisir)
+make test-network  # test sur les vrais services (Yahoo), hors make check
 ```
 
 - En mode dev, la fenêtre a l'inspecteur web activé (clic droit › Inspecter l'élément).
