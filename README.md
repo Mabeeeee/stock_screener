@@ -37,6 +37,7 @@ stock_screener/
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
 │       ├── prices/             # cache des cours et des taux, synchronisation, rafraîchissement
+│       ├── portfolio/          # portefeuille valorisé : positions, performances, mini-courbes
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
@@ -54,6 +55,7 @@ stock_screener/
 - Base de données, migrations et calcul du PRU : voir [docs/base-de-donnees.md](docs/base-de-donnees.md).
 - Référentiel des valeurs et recherche : voir [docs/referentiel-valeurs.md](docs/referentiel-valeurs.md).
 - Cours, taux de change et cache : voir [docs/cours.md](docs/cours.md).
+- Valorisation et performances : voir [docs/calculs.md](docs/calculs.md).
 
 ### Principes
 
@@ -152,14 +154,15 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] Rafraîchissement automatique (au lancement + toutes les 5 min pendant la séance de
       chaque place), actualisation manuelle depuis l'en-tête, routes HTTP des cours
 - [x] Calculs du domaine : quantité, PRU frais inclus, plus-value réalisée, rejeu à une date
-- [ ] Calculs du domaine avec les cours : valeur, plus-value latente, perf. jour/période, poids
+- [x] Calculs du domaine avec les cours : valeur, plus-value latente, perf. jour/période, poids
+      (voir docs/calculs.md)
 - [x] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
 - [x] Recherche en ligne (Yahoo) des valeurs hors Euronext, par nom ou par ISIN
 - [ ] Saisie manuelle : position d'ouverture et transactions (achat, vente, frais)
 - [x] ~~**TODO (moi)** : fournir des avis Fortuneo réels~~ (opérations, plusieurs valeurs, TTF)
 - [ ] Import des avis PDF Fortuneo (opérations + TTF), voir « Import des transactions »
 - [x] Répartition de la TTF dans le PRU
-- [ ] Tests unitaires des calculs
+- [x] Tests unitaires des calculs
 
 ### Phase 2 — Vue d'ensemble
 - [ ] KPI : valeur du portefeuille, plus-value latente (€ et %), variation sur la période
@@ -204,6 +207,10 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [ ] Module **Hype**, à brancher sur les outils maison
 - [ ] Source de données payante si yfinance devient insuffisante (EODHD, FMP…)
 - [ ] Distribution à des proches : compte Apple Developer, signature, notarisation, mises à jour
+- [ ] **Filtre par compte** (PEA / CTO) dans la Vue d'ensemble et les courbes : pour l'instant les
+      comptes sont additionnés (voir docs/calculs.md)
+- [ ] **Source des dividendes** : pas d'avis PDF trouvé ; tant qu'ils manquent, les performances
+      sont un peu sous-estimées
 - [ ] Mode sombre
 - [ ] Webapp (même frontend, FastAPI déployé, authentification)
 

@@ -12,6 +12,7 @@ l'aperçu Markdown de VS Code.
 | Modèles Python (lecture / écriture) | `backend/stock_screener/db/models.py` |
 | Calcul des positions et du PRU | `backend/stock_screener/domain/positions.py` |
 | Référentiel des valeurs et recherche | voir [referentiel-valeurs.md](referentiel-valeurs.md) |
+| Valorisation et performances (avec les cours) | voir [calculs.md](calculs.md) |
 | Cours, taux de change et leur cache | voir [cours.md](cours.md) |
 
 **Historique du schéma :**

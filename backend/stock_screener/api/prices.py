@@ -1,6 +1,6 @@
 """Cours : dernier cours, barres pour les graphiques, rafraîchissement."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,14 +13,10 @@ from stock_screener.domain.bars import session_ts
 from stock_screener.domain.enums import BarInterval
 from stock_screener.prices import service
 from stock_screener.prices.refresher import PriceRefresher, RefreshState
-from stock_screener.prices.sessions import is_active
+from stock_screener.prices.sessions import is_stale
 
 router = APIRouter(tags=["prices"])
 SessionDep = Annotated[Session, Depends(get_session)]
-
-# Un cours est « ancien » si sa place est en séance et qu'il a plus de 40 minutes :
-# différé Yahoo (≈ 15 min) + barre de 5 min + cycle de 5 min, avec de la marge.
-STALE_AFTER = timedelta(minutes=40)
 
 
 # --- Rafraîchissement ------------------------------------------------------------------
@@ -100,9 +96,7 @@ def quotes(
                 as_of=quote.as_of if quote else None,
                 stale=bool(
                     listing
-                    and listing.ticker  # sans ticker : jamais de cours, rien à signaler
-                    and is_active(listing.mic, now)
-                    and (quote is None or now - quote.as_of > STALE_AFTER)
+                    and is_stale(listing.mic, listing.ticker, quote.as_of if quote else None, now)
                 ),
             )
         )

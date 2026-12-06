@@ -79,3 +79,15 @@ def is_active(mic: str, now: datetime) -> bool:
     start = datetime.combine(local.date(), hours.open, tzinfo=hours.tz)
     end = datetime.combine(local.date(), hours.close, tzinfo=hours.tz) + ACTIVE_AFTER_CLOSE
     return start <= local < end
+
+
+# Un cours est « ancien » si sa place est en séance et qu'il a plus de 40 minutes :
+# différé Yahoo (≈ 15 min) + barre de 5 min + cycle de 5 min, avec de la marge.
+STALE_AFTER = timedelta(minutes=40)
+
+
+def is_stale(mic: str, ticker: str | None, as_of: datetime | None, now: datetime) -> bool:
+    """Place en séance et cours absent ou trop vieux ; jamais pour une valeur sans ticker."""
+    if not ticker or not is_active(mic, now):
+        return False
+    return as_of is None or now - as_of > STALE_AFTER

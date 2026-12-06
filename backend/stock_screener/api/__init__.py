@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
 
 from stock_screener import __version__
-from stock_screener.api import instruments, prices, system
+from stock_screener.api import instruments, portfolio, prices, system
 from stock_screener.db.types import utc_now
 from stock_screener.prices.refresher import PriceRefresher
 from stock_screener.providers.prices import PriceProvider
@@ -44,6 +44,7 @@ def create_app(
     app.include_router(system.router, prefix="/api")
     app.include_router(instruments.router, prefix="/api")
     app.include_router(prices.router, prefix="/api")
+    app.include_router(portfolio.router, prefix="/api")
 
     if static_dir is not None and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")

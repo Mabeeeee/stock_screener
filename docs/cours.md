@@ -22,8 +22,8 @@ remet à jour. Les schémas sont en [Mermaid](https://mermaid.js.org/).
 **Ce qui est fait :** la couche fournisseur, le cache et la synchronisation (§2 à §8), le
 rafraîchissement automatique et manuel, le dernier cours et les routes HTTP (§9 à §12), avec
 leurs tests.
-**Étape suivante** (roadmap, phase 1) : calculs avec les cours (valeur en euros, plus-value
-latente, perf du jour et sur une période, poids), à partir de `GET /api/quotes` et de `fx_bar`.
+**Suite :** les calculs avec les cours (valeur en euros, plus-value latente, perf du jour et
+sur une période, poids) s'appuient sur ce cache : voir [calculs.md](calculs.md).
 
 ---
 
@@ -51,7 +51,7 @@ flowchart LR
     L --> API["/api/status, /api/quotes,<br/>/api/listings/{id}/bars"]
     API --> H
     H -->|POST /api/prices/refresh| R
-    L -.->|étape suivante| CALC["Valeur, plus-value latente,<br/>poids, graphiques"]
+    L --> CALC["Valorisation et performances<br/>(calculs.md)"]
 ```
 
 Le frontend ne contacte jamais Yahoo : il lit le cache via l'API locale. Hors ligne, ou si
