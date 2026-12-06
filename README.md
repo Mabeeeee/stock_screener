@@ -36,7 +36,7 @@ stock_screener/
 │       ├── api/                # routes FastAPI (portfolio, pockets, instruments, quotes…)
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
-│       ├── prices/             # cache des cours et des taux de change, synchronisation
+│       ├── prices/             # cache des cours et des taux, synchronisation, rafraîchissement
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
@@ -149,8 +149,8 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] `PriceProvider` + implémentation yfinance (plusieurs places : Paris, Amsterdam, Francfort,
       US…), intraday 5 min, quotidien, hebdo
 - [x] Cache des cours et des taux de change, synchronisation incrémentale (voir docs/cours.md)
-- [ ] Rafraîchissement automatique (au lancement + périodique pendant la séance) et routes
-      HTTP des cours
+- [x] Rafraîchissement automatique (au lancement + toutes les 5 min pendant la séance de
+      chaque place), actualisation manuelle depuis l'en-tête, routes HTTP des cours
 - [x] Calculs du domaine : quantité, PRU frais inclus, plus-value réalisée, rejeu à une date
 - [ ] Calculs du domaine avec les cours : valeur, plus-value latente, perf. jour/période, poids
 - [x] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN

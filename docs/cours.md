@@ -11,13 +11,19 @@ remet à jour. Les schémas sont en [Mermaid](https://mermaid.js.org/).
 | Devises (sous-unités, tickers de change) | `backend/stock_screener/domain/currency.py` |
 | Synchronisation du cache, lecture | `backend/stock_screener/prices/service.py` |
 | Synchronisation à la main | `backend/stock_screener/prices/__main__.py` (`make prices`) |
+| Horaires de séance des places | `backend/stock_screener/prices/sessions.py` |
+| Rafraîchissement automatique (thread) | `backend/stock_screener/prices/refresher.py` |
+| Dernier cours et variation du jour | `backend/stock_screener/domain/quotes.py` |
+| Routes HTTP des cours | `backend/stock_screener/api/prices.py` |
+| « Cours au … » et bouton d'actualisation | `frontend/src/lib/components/AppHeader.svelte` |
 | Tables `price_bar` et `fx_bar` | voir [base-de-donnees.md](base-de-donnees.md) |
-| Tests | `tests/test_prices.py` |
+| Tests | `tests/test_prices.py`, `tests/test_refresher.py` (faux fournisseur : `tests/price_fakes.py`) |
 
-**Ce qui est fait :** la couche fournisseur, le cache et la synchronisation, avec leurs tests.
-**Étape suivante** (roadmap, phase 1) : rafraîchissement automatique (au lancement, puis
-périodique pendant la séance), routes HTTP des cours, calculs avec les cours (valeur,
-plus-value latente, perf du jour, poids).
+**Ce qui est fait :** la couche fournisseur, le cache et la synchronisation (§2 à §8), le
+rafraîchissement automatique et manuel, le dernier cours et les routes HTTP (§9 à §12), avec
+leurs tests.
+**Étape suivante** (roadmap, phase 1) : calculs avec les cours (valeur en euros, plus-value
+latente, perf du jour et sur une période, poids), à partir de `GET /api/quotes` et de `fx_bar`.
 
 ---
 
@@ -29,16 +35,23 @@ flowchart LR
         YF["Yahoo Finance<br/>(yfinance)"]
     end
     subgraph Backend
+        R["PriceRefresher<br/>(thread : lancement,<br/>puis 5 min en séance)"]
         P["PriceProvider<br/>(interface)"] --- YP["YFinanceProvider"]
-        S["prices/service.py<br/>sync_tracked / sync_listings"]
-        L["load_bars<br/>quotes_as_of"]
+        S["prices/service.py<br/>sync_listings"]
+        L["load_bars, latest_quote<br/>quotes_as_of"]
+    end
+    subgraph Frontend
+        H["En-tête : « Cours au … »<br/>+ bouton d'actualisation"]
     end
     YF --> YP
+    R -->|quoi et quand| S
     S -->|history| P
     S -->|écrit| B[(price_bar)] & FX[(fx_bar)]
     B & FX --> L
-    L --> API["/api/status<br/>(« Cours au … »)"]
-    L -.->|étape suivante| CALC["Valeur, plus-value latente,<br/>perf du jour, graphiques"]
+    L --> API["/api/status, /api/quotes,<br/>/api/listings/{id}/bars"]
+    API --> H
+    H -->|POST /api/prices/refresh| R
+    L -.->|étape suivante| CALC["Valeur, plus-value latente,<br/>poids, graphiques"]
 ```
 
 Le frontend ne contacte jamais Yahoo : il lit le cache via l'API locale. Hors ligne, ou si
@@ -72,9 +85,8 @@ class FetchResult:
 
 - Intervalles demandés au fournisseur : **`5m`** et **`1d`**. L'hebdo n'est jamais demandé :
   il est calculé à partir du quotidien (§5).
-- Pas de méthode « cours actuel » : le **dernier cours** est la dernière barre 5 min en
-  cache, la **variation du jour** se calcule par rapport à la clôture quotidienne de la veille.
-  Moins de méthodes, moins de choses qui cassent.
+- Pas de méthode « cours actuel » : le **dernier cours** et la **variation du jour** se
+  déduisent des barres en cache (§10). Moins de méthodes, moins de choses qui cassent.
 
 ---
 
@@ -210,13 +222,162 @@ Pour valoriser une valeur cotée en devise, il faut le taux EUR/devise :
 
 - `load_bars(session, listing_id, interval, start=None)` : barres en cache d'une cotation,
   triées ; `1wk` est calculé à partir du quotidien.
+- `latest_quote(session, listing_id)` : dernier cours et variation du jour (§10).
+- `listings_without_daily(session, ids)` : cotations sans aucun cours en cache (§9).
 - `quotes_as_of(session)` : horodatage des derniers cours (dernière barre 5 min, sinon
   dernière séance). Renvoyé par `GET /api/status` dans `quotes_as_of` pour l'affichage
   « Cours au … », avec `data_source` (le nom du fournisseur).
 
 ---
 
-## 9. Tests et outils
+## 9. Rafraîchissement automatique
+
+### Horaires de séance (`prices/sessions.py`)
+
+| Places | Fuseau | Séance (heure locale) |
+|---|---|---|
+| Euronext Paris, Amsterdam, Bruxelles, Milan ; Xetra, Madrid, Vienne, Suisse, Stockholm | local | 9:00 – 17:30 |
+| Euronext Lisbonne, Dublin ; Londres | local | 8:00 – 16:30 |
+| Oslo | Europe/Oslo | 9:00 – 16:20 |
+| Copenhague / Helsinki | local | 9:00 – 17:00 / 10:00 – 18:30 |
+| Francfort, Munich, Stuttgart (parquets) | Europe/Berlin | 8:00 – 22:00 |
+| NASDAQ, NYSE, NYSE American, Arca, Cboe, OTC ; Toronto | America/New_York ; America/Toronto | 9:30 – 16:00 |
+| Place inconnue (`YH:xxx`) | Europe/Paris | 8:00 – 22:00 (large, sans risque) |
+
+- Une place est **active** de l'ouverture jusqu'à **30 minutes après la clôture** : le temps
+  du fixing de clôture et du différé de Yahoo, pour récupérer la vraie clôture du jour.
+- Jours de semaine seulement. **Les jours fériés ne sont pas gérés** (choix assumé) : une
+  synchronisation un jour férié ne trouve rien de nouveau et ne coûte qu'un appel, contre une
+  table de fériés à maintenir pour chaque place.
+- Les fuseaux viennent de `zoneinfo` : les changements d'heure sont gérés, y compris les
+  semaines de mars et d'octobre où l'écart Paris – New York est de 5 h au lieu de 6.
+
+### Le rafraîchisseur (`prices/refresher.py`)
+
+`PriceRefresher` tourne dans un thread, démarré par `app.py` juste après l'ouverture de la
+base (en parallèle de la mise à jour du référentiel Euronext) et arrêté à la fermeture.
+
+```mermaid
+flowchart TD
+    W([Réveil : chaque minute,<br/>ou tout de suite après un clic]) --> L{Synchronisation<br/>déjà en cours ?}
+    L -- oui --> W
+    L -- non --> F{Synchronisation<br/>complète demandée ?<br/>lancement, clic}
+    F -- oui --> ALL["Toutes les valeurs suivies,<br/>marchés ouverts ou non"]
+    F -- non --> N["Valeurs suivies sans aucun cours<br/>(une tentative par lancement)"]
+    N --> D{5 min depuis la<br/>dernière mise à jour ?}
+    D -- oui --> A["+ cotations dont la place est active"]
+    D -- non --> T
+    A --> T{Quelque chose<br/>à faire ?}
+    ALL --> S
+    T -- oui --> S["sync_listings<br/>(cours + taux des devises concernées)"]
+    T -- non --> E["État : places ouvertes,<br/>prochaine mise à jour"]
+    S --> E
+    E --> W
+```
+
+| Règle | Valeur | Pourquoi |
+|---|---|---|
+| Au lancement | Toutes les valeurs suivies, marchés ouverts ou non | Rattraper la clôture de la veille, un Mac resté éteint |
+| Fréquence en séance | **5 minutes**, seulement les places actives | Usage de Yahoo modéré ; avec 15 min de différé et des barres de 5 min, aller plus vite n'apporterait presque rien |
+| Hors séance | Rien | |
+| Valeur suivie sans aucun cours | Chargée tout de suite, même hors séance, **une seule tentative par lancement** | Une nouvelle position a ses cours sans attendre ; un ticker sans données ne sollicite pas Yahoo toutes les minutes |
+| Réveil de la boucle | Chaque minute | Au réveil du Mac, une mise à jour en retard est faite tout de suite |
+| Concurrence | Une seule synchronisation à la fois (verrou) | Un clic pendant une mise à jour automatique ne crée pas de doublon |
+| Échec | Gardé dans l'état, nouvel essai au cycle suivant | Le cache n'est jamais vidé |
+
+`trigger()` demande une synchronisation complète immédiate, sans l'attendre : c'est ce
+qu'utilise le bouton d'actualisation. La saisie d'une transaction ou l'ajout d'une valeur à
+une poche s'en serviront aussi (de toute façon, une valeur sans cours est chargée dans la
+minute).
+
+**État** (`RefreshState`, en mémoire) :
+
+| Champ | Sens |
+|---|---|
+| `pending` | Synchronisation complète demandée, pas encore commencée |
+| `running` | Synchronisation en cours |
+| `last_started_at`, `last_success_at` | Dernier démarrage, dernière réussite |
+| `last_error` | Dernière synchronisation en échec total (hors ligne…) ou erreur inattendue ; `null` sinon |
+| `failures` | Tickers en échec lors de la dernière synchronisation (échec partiel) |
+| `next_run_at` | Prochaine mise à jour ; `null` si aucune place suivie n'est en séance |
+| `open_markets` | Codes MIC des places suivies actuellement actives |
+
+---
+
+## 10. Dernier cours et variation du jour
+
+`domain/quotes.py` → `compute_quote(daily, intraday)`, appelé par `service.latest_quote` :
+
+- **Prix** : la clôture de la barre quotidienne de la séance la plus récente. Yahoo la met à
+  jour en direct pendant la séance, et c'est la seule à contenir la **clôture officielle**.
+  Constaté sur EL.PA : la dernière barre 5 min (17:25) est à 170,80 €, la clôture du fixing
+  de 17:35 à 171,70 €. Prendre la barre 5 min aurait faussé le cours de toute la soirée.
+- **Heure du cours** (`as_of`) : la dernière barre 5 min de cette séance, sinon la date de
+  séance.
+- Si Yahoo n'a pas encore créé la barre quotidienne de la séance (lundi matin), le prix vient
+  de la dernière barre 5 min.
+- **Référence de la variation** : la clôture quotidienne de la séance **précédente** (le
+  lundi, celle du vendredi). Avant l'ouverture, on affiche donc la séance de la veille et sa
+  variation.
+- **Cours ancien** (`stale`) : la place est en séance mais le cours a plus de **40 minutes**
+  (différé Yahoo + barre de 5 min + cycle de 5 min, avec de la marge). Jamais pour une valeur
+  sans ticker, qui n'aura de toute façon pas de cours.
+
+Le prix est dans la devise de cotation : la conversion en euros (avec `fx_bar`) viendra avec
+les calculs de valorisation.
+
+---
+
+## 11. Routes HTTP (`api/prices.py`)
+
+| Route | Rôle |
+|---|---|
+| `GET /api/prices/status` | État du rafraîchissement (§9) |
+| `POST /api/prices/refresh` | Lance une synchronisation complète et répond tout de suite, **202** avec l'état (`pending: true`). Un premier chargement peut prendre plus de 10 s : suivre `/api/prices/status` ou `/api/status` |
+| `GET /api/quotes?instrument_ids=1,2,3` | Pour chaque valeur, dans l'ordre demandé : cotation, ticker, devise, `price`, `previous_close`, `change`, `change_pct` (ratio), `as_of`, `stale`. Champs à `null` si la valeur n'a pas de cotation de référence ou pas encore de cours ; 422 si un identifiant n'est pas un nombre |
+| `GET /api/listings/{id}/bars?interval=5m\|1d\|1wk&start=YYYY-MM-DD` | Barres en cache, au **format de Lightweight Charts** ; 404 si la cotation n'existe pas, 422 sur un intervalle inconnu |
+| `GET /api/status` | En plus de `quotes_as_of` : `prices_refreshing` (demandée ou en cours) et `prices_error` (dernier échec) |
+
+Les routes du rafraîchissement répondent **503** s'il n'est pas démarré (tests, serveur
+sans base).
+
+**Format des barres** : directement celui qu'attend Lightweight Charts, sans conversion côté
+frontend :
+
+```json
+{"listing_id": 12, "ticker": "EL.PA", "currency": "EUR", "interval": "1d",
+ "bars": [{"time": "2026-12-04", "open": 170.85, "high": 173.1, "low": 168.25,
+           "close": 171.7, "volume": 613848}]}
+```
+
+`time` est une date `YYYY-MM-DD` en quotidien et en hebdo (notre convention `T00:00:00Z` se
+traduit directement), et un horodatage en **secondes UTC** en 5 min.
+
+---
+
+## 12. Frontend : « Cours au … » et actualisation
+
+L'en-tête (`AppHeader.svelte`) interroge `/api/status` **toutes les 60 s**, et toutes les
+3 s pendant une mise à jour :
+
+| Situation | Affichage |
+|---|---|
+| Synchronisation demandée ou en cours | « Mise à jour des cours… », icône qui tourne |
+| Cours en cache | « Cours au 4 déc. 2026, 17:25 » |
+| Dernière synchronisation en échec | « Cours au … · mise à jour impossible », en couleur de baisse ; le détail de l'erreur au survol |
+| Aucun cours | « Aucun cours chargé » |
+| API locale injoignable | « Serveur local injoignable » |
+
+Le bouton d'actualisation (icône à droite du libellé) appelle `POST /api/prices/refresh`. Il
+est désactivé pendant une mise à jour. L'animation est coupée si macOS demande de réduire
+les animations.
+
+Le client (`frontend/src/lib/api.ts`) expose aussi `quotes()` et `bars()`, prêts pour la Vue
+d'ensemble et la page Analyse.
+
+---
+
+## 13. Tests et outils
 
 | Commande | Quoi |
 |---|---|
@@ -231,9 +392,18 @@ initiale (5 ans / première transaction), mise à jour incrémentale et barre du
 division détectée et historique rechargé, échec sans perte du cache, purge du 5 min, hebdo,
 taux de change, `quotes_as_of` et `/api/status`.
 
+Et pour le rafraîchissement (`tests/test_refresher.py`, horloge simulée, sans thread sauf un
+test de démarrage / arrêt) : horaires de séance (ouverture, marge après la clôture,
+week-end, New York vu de Paris, changement d'heure décalé, place inconnue), dernier cours
+(en séance, clôture officielle après la clôture, lundi, avant l'ouverture, quotidien seul),
+synchronisation complète au lancement, seulement les places actives toutes les 5 min, rien
+hors séance, réveil tardif, nouvelle valeur chargée tout de suite et une seule fois, échec
+gardé puis effacé, erreur inattendue, actualisation manuelle, une synchronisation à la fois,
+routes HTTP (états, 202, 503, 404, 422, format des barres).
+
 ---
 
-## 10. Limites connues
+## 14. Limites connues
 
 - yfinance n'est pas officiel : différé d'environ 15 min, peut casser ou limiter les appels.
   Le cache et le test réseau sont les garde-fous ; l'interface permet de changer de source.
@@ -241,3 +411,6 @@ taux de change, `quotes_as_of` et `/api/status`.
 - Valeurs très peu liquides d'Euronext Access : parfois sans cours sur Yahoo (« aucune
   donnée »), voir [referentiel-valeurs.md](referentiel-valeurs.md).
 - Dividendes : pas encore de source (voir le README).
+- Jours fériés non gérés (un appel inutile ces jours-là), demi-séances (veilles de Noël…)
+  traitées comme des séances normales.
+- L'état du rafraîchissement est en mémoire : il repart de zéro à chaque lancement.
