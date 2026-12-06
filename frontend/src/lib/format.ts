@@ -102,3 +102,34 @@ export function majorCurrency(currency: string | null): string {
   const minor: Record<string, string> = { GBp: 'GBP', GBX: 'GBP', ILA: 'ILS', ZAc: 'ZAR' }
   return currency ? (minor[currency] ?? currency) : 'EUR'
 }
+
+const MINOR_UNITS = new Set(['GBp', 'GBX', 'ILA', 'ZAc'])
+
+/**
+ * Cours dans sa devise de cotation (jamais converti) : « 171,70 € », « 75,50 $US »,
+ * « 2 500 GBp ». Petits cours : jusqu'à 4 décimales (0,2255 €, 4,042 €).
+ */
+export function formatPrice(price: number | null, currency: string | null): string {
+  if (price === null) return '—'
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: price < 10 ? 4 : 2 }
+  if (!currency || MINOR_UNITS.has(currency)) {
+    return `${new Intl.NumberFormat('fr-FR', digits).format(price)}${currency ? ` ${currency}` : ''}`
+  }
+  try {
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency, ...digits }).format(price)
+  } catch {
+    return `${new Intl.NumberFormat('fr-FR', digits).format(price)} ${currency}`
+  }
+}
+
+/** Pastille d'une ligne : « EL », « ASML », sinon les initiales du nom. */
+export function badge(ticker: string | null, name: string): string {
+  const base = ticker?.split('.')[0]?.replace(/[^A-Za-z0-9]/g, '')
+  if (base) return base.slice(0, 4).toUpperCase()
+  return name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 3)
+    .toUpperCase()
+}

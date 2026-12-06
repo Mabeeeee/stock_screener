@@ -1,47 +1,13 @@
 <script lang="ts">
-  import { api, type Status } from '../api'
   import { formatDateTime } from '../format'
   import { href, router, routes } from '../router.svelte'
+  import { serverStatus } from '../status.svelte'
 
-  // Interroge l'état toutes les 60 s ; toutes les 3 s pendant une mise à jour des cours.
-  const POLL_MS = 60_000
-  const POLL_REFRESHING_MS = 3_000
+  $effect(() => serverStatus.start())
 
-  let status = $state<Status | null>(null)
-  let offline = $state(false)
-  let requested = $state(false) // clic en attente de la réponse du serveur
-
-  const refreshing = $derived(requested || (status?.prices_refreshing ?? false))
-
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  async function poll() {
-    clearTimeout(timer)
-    try {
-      status = await api.status()
-      offline = false
-    } catch {
-      offline = true
-    }
-    timer = setTimeout(poll, status?.prices_refreshing ? POLL_REFRESHING_MS : POLL_MS)
-  }
-
-  async function refresh() {
-    requested = true
-    try {
-      await api.refreshPrices()
-    } catch {
-      // serveur injoignable : poll() l'affichera
-    } finally {
-      requested = false
-    }
-    await poll()
-  }
-
-  $effect(() => {
-    poll()
-    return () => clearTimeout(timer)
-  })
+  const status = $derived(serverStatus.status)
+  const offline = $derived(serverStatus.offline)
+  const refreshing = $derived(serverStatus.refreshing)
 
   const quotesLabel = $derived.by(() => {
     if (offline) return 'Serveur local injoignable'
@@ -93,7 +59,7 @@
         type="button"
         class="refresh"
         class:spinning={refreshing}
-        onclick={refresh}
+        onclick={() => serverStatus.refresh()}
         disabled={refreshing || offline}
         aria-label="Actualiser les cours"
         title="Actualiser les cours"
