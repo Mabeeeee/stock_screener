@@ -155,6 +155,15 @@ def test_ttf_is_a_cost_of_the_day():
     assert perf.return_pct == pytest.approx(1000 / 1004 - 1)
 
 
+def test_undated_opening_enters_at_market_value():
+    """Ouverture saisie sans date lundi (10 titres, PRU 50 €, cours 100 €) : pas de faux gain."""
+    opening = TradeEvent(9001, EL, TradeKind.OPENING, at(MON, 11), D(10), D(500), date_known=False)
+    perf = run(daily_points(FRI, MON, TUE), [opening], closes(FRI=100, MON=100, TUE=110))
+    assert [p.gain_eur for p in perf.points] == [0, 0, 100]
+    assert perf.return_pct == pytest.approx(0.10)
+    assert holdings_at(one_account(opening))[EL].pru == 50  # le PRU, lui, reste le tien
+
+
 def test_value_without_price_is_its_cost():
     perf = run(daily_points(FRI, MON), [trade(TradeKind.OPENING, at(FRI, 9), 3, "300")], None)
     assert [p.value_eur for p in perf.points] == [300, 300]
