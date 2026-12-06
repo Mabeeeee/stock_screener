@@ -25,6 +25,7 @@ from stock_screener.db.types import utc_now
 from stock_screener.domain.bars import Bar, weekly_from_daily
 from stock_screener.domain.currency import BASE_CURRENCY, fx_ticker, major_currency
 from stock_screener.domain.enums import BarInterval
+from stock_screener.domain.quotes import Quote, compute_quote
 from stock_screener.providers.prices import FetchResult, PriceProvider
 
 DAILY_DEPTH = timedelta(days=5 * 366)
@@ -335,3 +336,25 @@ def quotes_as_of(session: Session) -> datetime | None:
         if latest:
             return latest
     return None
+
+
+def listings_without_daily(session: Session, listing_ids: set[int]) -> set[int]:
+    """Cotations qui n'ont encore aucune barre quotidienne en cache."""
+    cached = session.exec(
+        select(PriceBar.listing_id)
+        .where(col(PriceBar.listing_id).in_(listing_ids), PriceBar.interval == BarInterval.D1)
+        .distinct()
+    ).all()
+    return listing_ids - set(cached)
+
+
+QUOTE_DAILY_WINDOW = timedelta(days=15)  # assez pour trouver la séance précédente
+QUOTE_INTRADAY_WINDOW = timedelta(days=4)
+
+
+def latest_quote(session: Session, listing_id: int, now: datetime | None = None) -> Quote | None:
+    """Dernier cours et variation du jour d'une cotation, à partir du cache."""
+    now = now or utc_now()
+    daily = load_bars(session, listing_id, BarInterval.D1, start=now - QUOTE_DAILY_WINDOW)
+    intraday = load_bars(session, listing_id, BarInterval.M5, start=now - QUOTE_INTRADAY_WINDOW)
+    return compute_quote(daily, intraday)

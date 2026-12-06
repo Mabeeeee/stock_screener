@@ -18,6 +18,8 @@ import uvicorn
 from stock_screener import config
 from stock_screener.api import create_app
 from stock_screener.db import open_database
+from stock_screener.prices.refresher import PriceRefresher
+from stock_screener.providers.yfinance_prices import YFinanceProvider
 from stock_screener.referential.background import start_refresh_if_stale
 
 HOST = "127.0.0.1"
@@ -39,7 +41,7 @@ def _wait_for_port(port: int, timeout: float = 30.0) -> None:
     raise TimeoutError(f"Rien n'écoute sur {HOST}:{port} après {timeout:.0f} s")
 
 
-def _start_api(port: int, serve_frontend: bool) -> uvicorn.Server:
+def _start_api(port: int, serve_frontend: bool) -> tuple[uvicorn.Server, PriceRefresher]:
     static_dir = config.frontend_dist() if serve_frontend else None
     if serve_frontend and not static_dir.is_dir():
         raise SystemExit(
@@ -47,15 +49,15 @@ def _start_api(port: int, serve_frontend: bool) -> uvicorn.Server:
             "ou utilise --dev."
         )
     engine = open_database()
-    start_refresh_if_stale(engine)
-    server = uvicorn.Server(
-        uvicorn.Config(
-            create_app(static_dir, engine=engine), host=HOST, port=port, log_level="warning"
-        )
-    )
+    start_refresh_if_stale(engine)  # référentiel Euronext, en parallèle des cours
+    provider = YFinanceProvider()
+    refresher = PriceRefresher(engine, provider)
+    refresher.start()  # synchronisation complète tout de suite, puis toutes les 5 min en séance
+    app = create_app(static_dir, engine=engine, price_provider=provider, refresher=refresher)
+    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     _wait_for_port(port)
-    return server
+    return server, refresher
 
 
 def _start_vite() -> subprocess.Popen:
@@ -78,12 +80,12 @@ def main() -> None:
 
     vite = None
     if args.dev:
-        server = _start_api(config.DEV_API_PORT, serve_frontend=False)
+        server, refresher = _start_api(config.DEV_API_PORT, serve_frontend=False)
         vite = _start_vite()
         url = config.DEV_FRONTEND_URL
     else:
         port = _free_port()
-        server = _start_api(port, serve_frontend=True)
+        server, refresher = _start_api(port, serve_frontend=True)
         url = f"http://{HOST}:{port}"
 
     try:
@@ -101,6 +103,7 @@ def main() -> None:
             webview.start(debug=args.dev)
     finally:
         server.should_exit = True
+        refresher.stop()
         if vite is not None:
             vite.terminate()
             vite.wait(timeout=10)
