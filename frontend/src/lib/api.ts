@@ -46,6 +46,12 @@ const patch = <T>(path: string, body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+const put = <T>(path: string, body: unknown) =>
+  request<T>(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 const del = (path: string) => request<void>(path, { method: 'DELETE' })
 
 export interface Status {
@@ -325,6 +331,59 @@ export interface ImportResult {
   lines: { id: string; outcome: 'IMPORTED' | 'SKIPPED' | 'ERROR'; messages: string[] }[]
 }
 
+// --- Poches -----------------------------------------------------------------------------
+
+export interface PocketCard {
+  id: number
+  name: string
+  instrument_ids: number[]
+  /** Valeurs de la poche, dont `held` détenues. */
+  count: number
+  held: number
+  value_eur: number
+  /** Sur la période, achats et ventes neutralisés. */
+  gain_eur: number
+  /** Sur la période (ratio) ; null sans historique. */
+  return_pct: number | null
+  /** Performance cumulée (ratio), 60 points au plus. */
+  spark: number[]
+}
+
+/** Valeur de la poche non détenue : suivie, ou vendue entièrement (`sold`). */
+export interface WatchLine {
+  instrument_id: number
+  name: string
+  listing_id: number | null
+  ticker: string | null
+  currency: string | null
+  price: number | null
+  price_as_of: string | null
+  stale: boolean
+  day_change_pct: number | null
+  sold: boolean
+}
+
+export interface PocketDetail {
+  id: number
+  name: string
+  instrument_ids: number[]
+  /** Valeurs détenues de la poche (poids des lignes relatifs à la poche). */
+  summary: PortfolioSummary
+  /** Valeur de la poche / valeur du portefeuille. */
+  portfolio_weight: number | null
+  positions: PositionLine[]
+  watch: WatchLine[]
+}
+
+export interface PocketIn {
+  name: string
+  instrument_ids: number[]
+}
+
+export interface Pocket extends PocketIn {
+  id: number
+}
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -337,8 +396,10 @@ export const api = {
       `/portfolio/performance?period=${period}${instrumentIds ? `&instrument_ids=${instrumentIds.join(',')}` : ''}`,
     ),
   /** Cours (devise de cotation) des positions ouvertes, par instrument_id. */
-  sparklines: (range: 'day' | 'month') =>
-    get<Record<string, number[]>>(`/portfolio/sparklines?range=${range}`),
+  sparklines: (range: 'day' | 'month', instrumentIds?: number[]) =>
+    get<Record<string, number[]>>(
+      `/portfolio/sparklines?range=${range}${instrumentIds ? `&instrument_ids=${instrumentIds.join(',')}` : ''}`,
+    ),
   bars: (listingId: number, interval: BarInterval, start?: string) =>
     get<Bars>(
       `/listings/${listingId}/bars?interval=${interval}${start ? `&start=${start}` : ''}`,
@@ -361,4 +422,13 @@ export const api = {
     post<ImportPreview>('/imports/preview', { files }),
   importCommit: (previewId: string, decisions: Record<string, Decision>) =>
     post<ImportResult>(`/imports/${previewId}/commit`, { decisions }),
+  pockets: (period: Period) => get<PocketCard[]>(`/pockets?period=${period}`),
+  /** Liste légère (id, nom), sans calcul : saisie manuelle. */
+  pocketNames: () => get<{ id: number; name: string }[]>('/pocket-names'),
+  pocket: (id: number) => get<PocketDetail>(`/pockets/${id}`),
+  createPocket: (body: PocketIn) => post<Pocket>('/pockets', body),
+  updatePocket: (id: number, body: PocketIn) => put<Pocket>(`/pockets/${id}`, body),
+  deletePocket: (id: number) => del(`/pockets/${id}`),
+  addPocketMember: (id: number, instrumentId: number) =>
+    post<void>(`/pockets/${id}/members`, { instrument_id: instrumentId }),
 }

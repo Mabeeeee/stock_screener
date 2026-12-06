@@ -1,7 +1,8 @@
 <script lang="ts">
   // Positions ouvertes, triées par valeur (ordre de l'API). Cours dans sa devise de cotation ;
-  // Perf. totale et Perf. jour suivent la bascule % / €.
-  import type { PositionLine } from '../api'
+  // Perf. totale et Perf. jour suivent la bascule % / €. Dans une poche, les valeurs suivies
+  // (non détenues) suivent, grisées : cours, variation du jour et tendance seulement.
+  import type { PositionLine, WatchLine } from '../api'
   import { badge, fmt, formatDateTime, formatPrice, frDecimal, toneOf } from '../format'
   import type { Unit } from '../perf'
   import Sparkline from './Sparkline.svelte'
@@ -11,9 +12,20 @@
     unit: Unit
     spark: 'day' | 'month'
     sparklines: Record<string, number[]>
+    /** « du portefeuille » ou « de la poche ». */
+    weightOf?: string
+    /** Valeurs suivies d'une poche. */
+    watch?: WatchLine[]
   }
 
-  let { positions, unit, spark, sparklines }: Props = $props()
+  let {
+    positions,
+    unit,
+    spark,
+    sparklines,
+    weightOf = 'du portefeuille',
+    watch = [],
+  }: Props = $props()
 
   function perf(pct: number | null, eur: number): string {
     if (unit === 'eur') return fmt.signedEur(eur)
@@ -71,7 +83,7 @@
                     </span>
                   {/if}
                 </span>
-                <span class="muted small">{fmt.pct1(p.weight)} du portefeuille</span>
+                <span class="muted small">{fmt.pct1(p.weight)} {weightOf}</span>
               </span>
             </div>
           </th>
@@ -97,6 +109,40 @@
               <Sparkline
                 values={sparklines[p.instrument_id]}
                 label="Tendance de {p.name} sur {spark === 'day' ? 'la journée' : 'un mois'}"
+              />
+            {:else}
+              <span class="muted">—</span>
+            {/if}
+          </td>
+        </tr>
+      {/each}
+      {#each watch as w (w.instrument_id)}
+        <tr class="watch">
+          <th scope="row">
+            <div class="name">
+              <span class="badge" aria-hidden="true">{badge(w.ticker, w.name)}</span>
+              <span class="lines">
+                <span class="strong">{w.name}</span>
+                <span class="muted small">{w.sold ? 'Vendue' : 'Suivie'} · non détenue</span>
+              </span>
+            </div>
+          </th>
+          <td class="muted">—</td>
+          <td class="muted">—</td>
+          <td>
+            {formatPrice(w.price, w.currency)}
+            {#if w.stale}<span class="stale" role="img" aria-label="Cours en retard" title="Cours en retard"></span>{/if}
+          </td>
+          <td class="muted">—</td>
+          <td class="muted">—</td>
+          <td class={w.day_change_pct === null || unit === 'eur' ? 'muted' : tone(w.day_change_pct)}>
+            {w.day_change_pct === null || unit === 'eur' ? '—' : fmt.signedPct(w.day_change_pct)}
+          </td>
+          <td class="spark">
+            {#if (sparklines[w.instrument_id] ?? []).length > 1}
+              <Sparkline
+                values={sparklines[w.instrument_id]}
+                label="Tendance de {w.name} sur {spark === 'day' ? 'la journée' : 'un mois'}"
               />
             {:else}
               <span class="muted">—</span>
@@ -159,6 +205,9 @@
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     font-weight: 600;
+  }
+  .watch th .strong {
+    color: var(--color-text-secondary);
   }
   .spark {
     width: 132px;

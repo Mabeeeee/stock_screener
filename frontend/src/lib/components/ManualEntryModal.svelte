@@ -37,6 +37,8 @@
   let fxRate = $state('')
   let net = $state('')
   let note = $state('')
+  let pockets = $state<{ id: number; name: string }[]>([])
+  let pocketIds = $state<Set<number>>(new Set())
 
   let saving = $state(false)
   let error = $state<string | null>(null)
@@ -53,11 +55,23 @@
         if (list.length && accountId === NEW_ACCOUNT) accountId = list[0].id
       })
       .catch((e) => (error = (e as Error).message))
+    api
+      .pocketNames()
+      .then((list) => (pockets = list))
+      .catch(() => (pockets = []))
   })
+
+  function togglePocket(id: number) {
+    const next = new Set(pocketIds)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    pocketIds = next
+  }
 
   function reset() {
     value = null
     quantity = pru = openedOn = time = price = fees = fxRate = net = note = ''
+    pocketIds = new Set()
     error = null
   }
 
@@ -101,6 +115,10 @@
               net_eur: net ? toDecimal(net) : null,
               note: note || null,
             })
+      // La valeur rejoint les poches cochées (sans effet si elle y est déjà)
+      await Promise.all(
+        [...pocketIds].map((id) => api.addPocketMember(id, written.trade.instrument_id)),
+      )
       onsaved?.(written)
       reset()
       open = false
@@ -214,6 +232,20 @@
         </label>
       {/if}
 
+      {#if pockets.length}
+        <fieldset class="field wide pockets">
+          <legend>Poches <span class="hint">facultatif</span></legend>
+          <div class="chips">
+            {#each pockets as p (p.id)}
+              <label class="chip">
+                <input type="checkbox" checked={pocketIds.has(p.id)} onchange={() => togglePocket(p.id)} />
+                {p.name}
+              </label>
+            {/each}
+          </div>
+        </fieldset>
+      {/if}
+
       <label class="field wide">
         Note <span class="hint">facultative</span>
         <input class="input" bind:value={note} />
@@ -231,6 +263,36 @@
 </Modal>
 
 <style>
+  .pockets {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .pockets legend {
+    padding: 0;
+    margin-bottom: 6px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border-control);
+    border-radius: 999px;
+    font-weight: 500;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .chip input {
+    margin: 0;
+    accent-color: var(--color-accent);
+  }
   .form {
     display: flex;
     flex-direction: column;
