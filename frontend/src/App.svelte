@@ -3,6 +3,7 @@
   import { router } from './lib/router.svelte'
   import Analysis from './routes/Analysis.svelte'
   import Components from './routes/Components.svelte'
+  import Import from './routes/Import.svelte'
   import Overview from './routes/Overview.svelte'
   import Pockets from './routes/Pockets.svelte'
   import Research from './routes/Research.svelte'
@@ -12,6 +13,7 @@
     pockets: Pockets,
     analysis: Analysis,
     research: Research,
+    import: Import,
     components: Components,
   }
 

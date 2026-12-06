@@ -41,3 +41,64 @@ const dateTime = new Intl.DateTimeFormat('fr-FR', {
 export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso))
 }
+
+const parisParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Paris',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** Décalage de Paris par rapport à UTC (minutes) à l'instant `utcMs`. */
+function parisOffsetMinutes(utcMs: number): number {
+  const p = Object.fromEntries(parisParts.formatToParts(new Date(utcMs)).map((x) => [x.type, x.value]))
+  const wall = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second)
+  return Math.round((wall - utcMs) / 60000)
+}
+
+/** « 2026-11-20 » + « 16:49 » (heure de Paris, comme sur les avis) → ISO avec fuseau. */
+export function parisIso(day: string, time: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  const [hh, mm, ss = 0] = time.split(':').map(Number)
+  const naive = Date.UTC(y, m - 1, d, hh, mm, ss)
+  const offset = parisOffsetMinutes(naive - parisOffsetMinutes(naive) * 60000)
+  const sign = offset >= 0 ? '+' : '-'
+  const abs = Math.abs(offset)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${day}T${pad(hh)}:${pad(mm)}:${pad(ss)}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+}
+
+/** Aujourd'hui à Paris, « YYYY-MM-DD ». */
+export function parisToday(): string {
+  const p = Object.fromEntries(parisParts.formatToParts(new Date()).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day}`
+}
+
+const dateOnly = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** « 20 nov. 2026 » ; accepte « YYYY-MM-DD » ou un horodatage ISO. */
+export function formatDate(iso: string): string {
+  const d = iso.length === 10 ? new Date(`${iso}T12:00:00Z`) : new Date(iso)
+  return dateOnly.format(d)
+}
+
+/** Nombre décimal de l'API (texte) à la française, sans arrondi forcé. */
+export function frDecimal(text: string | null | undefined, maxDigits = 4): string {
+  if (text === null || text === undefined) return '—'
+  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: maxDigits }).format(Number(text))
+}
+
+/** Saisie française (« 1 175,40 ») → texte décimal pour l'API (« 1175.40 »). */
+export function toDecimal(input: string): string {
+  return input.replace(/[\s  ]/g, '').replace(',', '.')
+}
+
+/** Devise principale : les pence (GBp) se règlent en livres, etc. */
+export function majorCurrency(currency: string | null): string {
+  const minor: Record<string, string> = { GBp: 'GBP', GBX: 'GBP', ILA: 'ILS', ZAc: 'ZAR' }
+  return currency ? (minor[currency] ?? currency) : 'EUR'
+}

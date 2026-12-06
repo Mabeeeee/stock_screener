@@ -1,7 +1,7 @@
 // Routeur minimal basé sur le hash (#/poches…) : fonctionne tel quel dans pywebview
 // comme sur un serveur web, sans configuration côté serveur.
 
-export type RouteId = 'overview' | 'pockets' | 'analysis' | 'research' | 'components'
+export type RouteId = 'overview' | 'pockets' | 'analysis' | 'research' | 'import' | 'components'
 
 export interface Route {
   id: RouteId
@@ -15,6 +15,7 @@ export const routes: Route[] = [
   { id: 'pockets', path: '/poches', label: 'Poches', inNav: true },
   { id: 'analysis', path: '/analyse', label: 'Analyse', inNav: true },
   { id: 'research', path: '/recherche', label: 'Recherche avancée', inNav: true },
+  { id: 'import', path: '/import', label: 'Import des avis', inNav: false },
   // Catalogue des composants, pour le développement
   { id: 'components', path: '/composants', label: 'Composants', inNav: false },
 ]

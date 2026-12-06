@@ -145,3 +145,57 @@ button {
 .data-table .strong {
   font-weight: 600;
 }
+
+/* Formulaires (saisie manuelle, import) */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.field .hint {
+  font-weight: 400;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.input {
+  height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 400;
+  width: 100%;
+}
+.input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+  border-color: transparent;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 16px;
+}
+.form-grid .wide {
+  grid-column: 1 / -1;
+}
+.notice {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  background: var(--color-chip-bg);
+  color: var(--color-text-secondary);
+}
+.notice.error {
+  background: #fdf0e7;
+  color: var(--color-down);
+}
+.notice.ok {
+  background: #e7f5ee;
+  color: var(--color-up);
+}

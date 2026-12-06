@@ -12,13 +12,41 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init)
   if (!response.ok) {
-    throw new ApiError(response.status, `${response.status} sur ${path}`)
+    throw new ApiError(response.status, await errorMessage(response, path))
   }
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
+/** Message lisible renvoyé par l'API (`detail`), sinon le code HTTP. */
+async function errorMessage(response: Response, path: string): Promise<string> {
+  try {
+    const body = await response.json()
+    if (typeof body.detail === 'string') return body.detail
+    if (Array.isArray(body.detail) && body.detail[0]?.msg) {
+      return `Champ ${body.detail[0].loc?.at(-1) ?? ''} : ${body.detail[0].msg}`
+    }
+  } catch {
+    // pas de JSON
+  }
+  return `${response.status} sur ${path}`
+}
+
 const get = <T>(path: string) => request<T>(path)
-const post = <T>(path: string) => request<T>(path, { method: 'POST' })
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(
+    path,
+    body === undefined
+      ? { method: 'POST' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  )
+const patch = <T>(path: string, body: unknown) =>
+  request<T>(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+const del = (path: string) => request<void>(path, { method: 'DELETE' })
 
 export interface Status {
   version: string
@@ -145,6 +173,158 @@ export interface Performance {
   points: PerfPoint[]
 }
 
+// --- Référentiel, comptes, journal ------------------------------------------------------
+
+export type InstrumentKind = 'STOCK' | 'ETF'
+
+export interface SearchHit {
+  instrument_id: number
+  name: string
+  isin: string | null
+  kind: InstrumentKind
+  ticker: string | null
+  mic: string | null
+  market: string | null
+  currency: string | null
+}
+
+export interface OnlineCandidate {
+  symbol: string
+  name: string
+  exchange: string
+  exchange_label: string
+  kind: InstrumentKind
+}
+
+export interface OnlineHit {
+  candidate: OnlineCandidate
+  isin: string | null
+  instrument_id: number | null
+}
+
+export type AccountKind = 'PEA' | 'CTO'
+
+export interface Account {
+  id: number
+  number: string
+  kind: AccountKind
+  label: string
+}
+
+export type TradeKind = 'OPENING' | 'BUY' | 'SELL'
+
+export interface Trade {
+  id: number
+  account_id: number
+  instrument_id: number
+  instrument_name: string
+  kind: TradeKind
+  executed_at: string
+  time_known: boolean
+  /** false : ouverture saisie sans date (entre au cours du marché). */
+  date_known: boolean
+  quantity: DecimalText
+  price: DecimalText
+  currency: string
+  fx_rate: DecimalText | null
+  gross_eur: DecimalText
+  fees_eur: DecimalText
+  net_eur: DecimalText
+  source: 'MANUAL' | 'FORTUNEO_PDF'
+  source_ref: string | null
+  note: string | null
+}
+
+export interface Written {
+  trade: Trade
+  warnings: string[]
+}
+
+export interface OpeningIn {
+  account_id: number
+  instrument_id: number
+  quantity: string
+  pru_eur: string
+  opened_on?: string | null
+  note?: string | null
+}
+
+export interface TradeIn {
+  account_id: number
+  instrument_id: number
+  kind: 'BUY' | 'SELL'
+  /** ISO avec fuseau. */
+  executed_at: string
+  quantity: string
+  price: string
+  fees_eur?: string
+  fx_rate?: string | null
+  net_eur?: string | null
+  note?: string | null
+}
+
+// --- Import des avis --------------------------------------------------------------------
+
+export type LineStatus = 'NEW' | 'DUPLICATE' | 'UNKNOWN_VALUE' | 'CHECK' | 'INVALID'
+
+export interface ValueChoice {
+  name: string
+  ticker: string | null
+  market: string | null
+  instrument_id: number | null
+  candidate: OnlineCandidate | null
+}
+
+export interface ImportLine {
+  id: string
+  file: string
+  kind: 'BUY' | 'SELL' | 'TTF' | '?'
+  account_number: string | null
+  account_kind: AccountKind | null
+  isin: string
+  name: string
+  trade_date: string
+  executed_at: string | null
+  reference: string | null
+  venue: string | null
+  quantity: DecimalText | null
+  price: DecimalText | null
+  currency: string | null
+  fx_rate: DecimalText | null
+  gross_eur: DecimalText | null
+  fees_eur: DecimalText | null
+  net_eur: DecimalText | null
+  ttf_base_eur: DecimalText | null
+  ttf_rate: DecimalText | null
+  ttf_amount_eur: DecimalText | null
+  status: LineStatus
+  problems: string[]
+  warnings: string[]
+  value: ValueChoice | null
+  candidates: ValueChoice[]
+}
+
+export interface ImportPreview {
+  id: string
+  files: { name: string; kind: 'OPERATIONS' | 'TTF' | 'UNKNOWN'; lines: number; problems: string[] }[]
+  lines: ImportLine[]
+  new_accounts: { number: string; kind: AccountKind }[]
+}
+
+export interface Decision {
+  include: boolean
+  force: boolean
+  instrument_id: number | null
+}
+
+export interface ImportResult {
+  trades: number
+  ttfs: number
+  accounts_created: string[]
+  instruments_added: string[]
+  lines: { id: string; outcome: 'IMPORTED' | 'SKIPPED' | 'ERROR'; messages: string[] }[]
+}
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -163,4 +343,22 @@ export const api = {
     get<Bars>(
       `/listings/${listingId}/bars?interval=${interval}${start ? `&start=${start}` : ''}`,
     ),
+  searchInstruments: (q: string) =>
+    get<SearchHit[]>(`/instruments/search?q=${encodeURIComponent(q)}&limit=8`),
+  searchOnline: (q: string) =>
+    get<OnlineHit[]>(`/instruments/search/online?q=${encodeURIComponent(q)}`),
+  addFromOnline: (hit: OnlineHit) =>
+    post<SearchHit>('/instruments/from-online', { ...hit.candidate, isin: hit.isin }),
+  accounts: () => get<Account[]>('/accounts'),
+  createAccount: (body: { number: string; kind: AccountKind; label?: string }) =>
+    post<Account>('/accounts', body),
+  transactions: () => get<Trade[]>('/transactions'),
+  createOpening: (body: OpeningIn) => post<Written>('/transactions/opening', body),
+  createTrade: (body: TradeIn) => post<Written>('/transactions', body),
+  updateNote: (id: number, note: string | null) => patch<Trade>(`/transactions/${id}`, { note }),
+  deleteTrade: (id: number) => del(`/transactions/${id}`),
+  importPreview: (files: { name: string; content_base64: string }[]) =>
+    post<ImportPreview>('/imports/preview', { files }),
+  importCommit: (previewId: string, decisions: Record<string, Decision>) =>
+    post<ImportResult>(`/imports/${previewId}/commit`, { decisions }),
 }
