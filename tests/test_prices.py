@@ -1,167 +1,18 @@
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal as D
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from price_fakes import NOW, add_trade, bar, intraday_series, stored
 from sqlmodel import Session, select
 
 from stock_screener.api import create_app
-from stock_screener.db import open_database
-from stock_screener.db.models import (
-    Account,
-    FxBar,
-    Instrument,
-    Listing,
-    Pocket,
-    PocketMember,
-    PriceBar,
-    Trade,
-)
+from stock_screener.db.models import FxBar, Instrument
 from stock_screener.domain.bars import Bar, session_ts, weekly_from_daily
 from stock_screener.domain.currency import fx_ticker, major_currency
-from stock_screener.domain.enums import AccountKind, BarInterval, Source, TradeKind
+from stock_screener.domain.enums import BarInterval
 from stock_screener.prices import service
-from stock_screener.providers.prices import FetchResult
 from stock_screener.providers.yfinance_prices import NO_DATA, YFinanceProvider, frame_to_result
-
-NOW = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)  # vendredi, séance en cours
-
-
-def bar(ts: datetime, close: float, volume: int | None = 100) -> Bar:
-    return Bar(ts, close, close + 1, close - 1, close, volume)
-
-
-def daily_series(days: int, end: date, close=100.0) -> list[Bar]:
-    """Une barre par jour ouvré, de `end - days` à `end`."""
-    out = []
-    for i in range(days, -1, -1):
-        day = end - timedelta(days=i)
-        if day.weekday() < 5:
-            out.append(bar(session_ts(day), close + len(out)))
-    return out
-
-
-def intraday_series(start: datetime, end: datetime, close=100.0) -> list[Bar]:
-    out, ts = [], start
-    while ts < end:
-        out.append(bar(ts, close + len(out) / 100))
-        ts += timedelta(minutes=5)
-    return out
-
-
-class FakeProvider:
-    """Fournisseur en mémoire : renvoie les barres à partir de `start`, note les appels."""
-
-    name = "fake"
-
-    def __init__(self):
-        self.data: dict[tuple[str, BarInterval], list[Bar]] = {}
-        self.errors: dict[str, str] = {}
-        self.calls: list[tuple[tuple[str, ...], BarInterval, datetime]] = []
-
-    def history(self, tickers, interval, start, end=None) -> FetchResult:
-        self.calls.append((tuple(tickers), interval, start))
-        result = FetchResult()
-        for ticker in tickers:
-            if ticker in self.errors:
-                result.errors[ticker] = self.errors[ticker]
-                continue
-            floor = session_ts(start.date()) if interval is BarInterval.D1 else start
-            bars = [b for b in self.data.get((ticker, interval), []) if b.ts >= floor]
-            if bars:
-                result.bars[ticker] = bars
-            else:
-                result.errors[ticker] = NO_DATA
-        return result
-
-    def starts(self, interval) -> dict[str, datetime]:
-        return {t: start for tickers, i, start in self.calls if i is interval for t in tickers}
-
-
-@pytest.fixture
-def engine(tmp_path):
-    return open_database(tmp_path / "test.sqlite")
-
-
-@pytest.fixture
-def session(engine):
-    with Session(engine) as session:
-        yield session
-
-
-def add_instrument(session, name, ticker, currency="EUR", mic="XPAR", is_pricing=True):
-    instrument = Instrument(name=name)
-    session.add(instrument)
-    session.flush()
-    listing = Listing(
-        instrument_id=instrument.id,
-        mic=mic,
-        ticker=ticker,
-        currency=currency,
-        is_pricing=is_pricing,
-    )
-    session.add(listing)
-    session.flush()
-    return instrument, listing
-
-
-def add_trade(session, instrument, executed_at):
-    account = session.exec(select(Account)).first()
-    if account is None:
-        account = Account(broker="fortuneo", number="000", kind=AccountKind.PEA, label="PEA")
-        session.add(account)
-        session.flush()
-    session.add(
-        Trade(
-            account_id=account.id,
-            instrument_id=instrument.id,
-            kind=TradeKind.BUY,
-            executed_at=executed_at,
-            quantity=D(1),
-            price=D(100),
-            currency="EUR",
-            gross_eur=D(100),
-            net_eur=D(100),
-            source=Source.MANUAL,
-        )
-    )
-    session.flush()
-
-
-def stored(session, listing, interval=BarInterval.D1) -> list[PriceBar]:
-    return session.exec(
-        select(PriceBar)
-        .where(PriceBar.listing_id == listing.id, PriceBar.interval == interval)
-        .order_by(PriceBar.ts)
-    ).all()
-
-
-@pytest.fixture
-def portfolio(session):
-    """EL.PA détenue (EUR), NVDA dans une poche (USD), une valeur sans ticker."""
-    el, el_listing = add_instrument(session, "ESSILORLUXOTTICA", "EL.PA")
-    add_trade(session, el, datetime(2025, 3, 10, 9, 30, tzinfo=UTC))
-    nvda, nvda_listing = add_instrument(session, "NVIDIA", "NVDA", currency="USD", mic="XNAS")
-    pocket = Pocket(name="IA")
-    session.add(pocket)
-    session.flush()
-    session.add(PocketMember(pocket_id=pocket.id, instrument_id=nvda.id))
-    orphan, _ = add_instrument(session, "SANS TICKER", None)
-    add_trade(session, orphan, datetime(2025, 3, 10, 9, 30, tzinfo=UTC))
-    add_instrument(session, "NON SUIVIE", "OR.PA")  # ni transaction ni poche
-    session.commit()
-    return el_listing, nvda_listing, orphan
-
-
-@pytest.fixture
-def provider():
-    fake = FakeProvider()
-    for ticker in ("EL.PA", "NVDA", "EURUSD=X"):
-        fake.data[(ticker, BarInterval.D1)] = daily_series(6 * 366, NOW.date())
-        fake.data[(ticker, BarInterval.M5)] = intraday_series(NOW - timedelta(days=20), NOW)
-    return fake
-
 
 # --- Domaine ---------------------------------------------------------------------------
 
