@@ -9,6 +9,8 @@ from sqlalchemy import Engine
 
 from stock_screener import __version__
 from stock_screener.api import instruments, system
+from stock_screener.providers.prices import PriceProvider
+from stock_screener.providers.yfinance_prices import YFinanceProvider
 from stock_screener.referential import euronext
 from stock_screener.referential.online import OnlineSearch, YahooSearch
 
@@ -18,6 +20,7 @@ def create_app(
     engine: Engine | None = None,
     online_search: OnlineSearch | None = None,
     fetch_euronext: Callable[[], str] = euronext.download,
+    price_provider: PriceProvider | None = None,
 ) -> FastAPI:
     """Construit l'application FastAPI.
 
@@ -29,6 +32,7 @@ def create_app(
     app.state.engine = engine
     app.state.online_search = online_search or YahooSearch()
     app.state.fetch_euronext = fetch_euronext
+    app.state.price_provider = price_provider or YFinanceProvider()
     app.include_router(system.router, prefix="/api")
     app.include_router(instruments.router, prefix="/api")
 
