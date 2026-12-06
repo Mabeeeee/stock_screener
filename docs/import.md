@@ -74,7 +74,9 @@ faux. Entrée à sa valeur de marché, elle ne crée aucun gain le jour de la sa
 cette position commence ce jour-là. Le PRU, lui, reste ton PRU (plus-value latente exacte).
 Détail du calcul dans [calculs.md](calculs.md), § 3.
 
-La **poche** n'est pas demandée ici : elle viendra avec les écrans des poches (phase 3).
+**Poches** (facultatif) : si des poches existent, des cases permettent d'y ranger la valeur
+saisie (elle y est ajoutée après l'enregistrement, sans effet si elle y est déjà). Voir
+[poches.md](poches.md).
 
 ### Achat ou vente
 

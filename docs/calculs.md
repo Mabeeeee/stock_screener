@@ -178,7 +178,10 @@ en septembre dont une revendue en novembre) : le gain sur 3 mois, 6 mois, YTD, 3
 - **Jour, sans barres 5 min** en cache : les deux dernières séances quotidiennes.
 - **Semaine** : un ordre passé dans un créneau de 30 min est compté au début du créneau.
   L'erreur est négligeable.
-- **Poche ou ligne seule** : le même calcul limité à certaines valeurs (`instrument_ids`).
+- **Poche ou ligne seule** : le même calcul limité à certaines valeurs (`instrument_ids`) :
+  `performance()`, mais aussi `portfolio()` (positions, totaux, plus-value réalisée ; les
+  poids sont alors relatifs à ces valeurs) et `sparklines()`. Une valeur sans transaction
+  vaut 0 et ne change rien. Voir [poches.md](poches.md).
 - **Perf. jour d'une ligne** : un seul pas, de la clôture de la veille à maintenant, avec les
   achats et ventes de la valeur dans la journée. Une valeur achetée aujourd'hui est donc
   mesurée par rapport à son prix d'achat, pas par rapport à la clôture de la veille. Les
@@ -193,7 +196,7 @@ en septembre dont une revendue en novembre) : le gain sur 3 mois, 6 mois, YTD, 3
 |---|---|
 | `GET /api/portfolio` | `summary` et `positions` (ci-dessous) |
 | `GET /api/portfolio/performance?period=1M` | `period`, `start_value_eur`, `end_value_eur`, `gain_eur`, `return_pct` et `points`. `period` : `1D`, `1W`, `1M`, `3M`, `6M`, `YTD`, `3Y`, `5Y` (422 sinon). `instrument_ids=1,2,3` facultatif : poche ou ligne |
-| `GET /api/portfolio/sparklines?range=day\|month` | Pour les mini-courbes : `{instrument_id: [cours…]}` en devise de cotation, dernière séance (5 min) ou 1 mois (quotidien). Rien pour une valeur sans ticker |
+| `GET /api/portfolio/sparklines?range=day\|month` | Pour les mini-courbes : `{instrument_id: [cours…]}` en devise de cotation, dernière séance (5 min) ou 1 mois (quotidien). Rien pour une valeur sans ticker. Sans filtre : les positions ouvertes ; `instrument_ids=1,2,3` : ces valeurs, détenues ou non (poche) |
 
 **`summary`** : `value_eur`, `cost_eur`, `unrealized_eur`, `unrealized_pct` (positions cotées
 seulement), `day_gain_eur`, `day_return_pct` (ceux de la courbe « Jour »), `realized_eur`,

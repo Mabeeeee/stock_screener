@@ -162,7 +162,8 @@ flowchart LR
     SAISIE -->|recherche| I
     YF["yfinance"] -->|cours| B[(price_bar)]
     YF -->|taux EUR/devise| FX[(fx_bar)]
-    UI["Poches (UI)"] --> P[(pocket / pocket_member)]
+    UI["Écran Poches<br/>(pockets/service.py)"] -->|création, modification, suppression| P[(pocket / pocket_member)]
+    SAISIE -->|cases « Poches »| P
     T & X --> CALC{{"domain/positions.py"}}
     CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
 ```

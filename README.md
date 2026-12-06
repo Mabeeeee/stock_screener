@@ -59,6 +59,7 @@ stock_screener/
 - Valorisation et performances : voir [docs/calculs.md](docs/calculs.md).
 - Saisie manuelle et import des avis PDF : voir [docs/import.md](docs/import.md).
 - Vue d'ensemble (KPI, courbe, positions) : voir [docs/vue-ensemble.md](docs/vue-ensemble.md).
+- Poches thématiques (cartes, valeurs suivies, modale) : voir [docs/poches.md](docs/poches.md).
 
 ### Principes
 
@@ -92,8 +93,8 @@ recherche de la valeur, quantité, PRU (frais inclus) et date d'ouverture facult
 respecter le principe du journal, la saisie crée une **transaction d'ouverture**
 (quantité × PRU) : PRU, performances et ventes ultérieures fonctionnent sans cas particulier.
 Sans date, la position entre dans les performances **au cours du marché** le jour de la saisie
-(pas de faux gain). La même modale permet de saisir un achat ou une vente sans avis. La poche
-sera proposée avec les écrans des poches (phase 3).
+(pas de faux gain). La même modale permet de saisir un achat ou une vente sans avis, et de
+ranger la valeur dans des poches existantes.
 
 Détail de la saisie, de la lecture des avis, de l'aperçu et des écrans :
 [docs/import.md](docs/import.md).
@@ -188,10 +189,15 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] Tests Vitest des fonctions du frontend (heure de Paris, formats)
 
 ### Phase 3 — Poches
-- [ ] Cartes des poches avec variation sur la période et sparkline
-- [ ] Détail d'une poche : KPI (dont poids dans le portefeuille), graphique, tableau des valeurs
-- [ ] Modale de création/modification : nom + sélection des valeurs (multi-appartenance)
-- [ ] Suppression d'une poche
+- [x] Cartes des poches avec variation sur la période et sparkline
+- [x] Détail d'une poche : KPI (dont plus-value réalisée et poids dans le portefeuille),
+      graphique, tableau des valeurs
+- [x] Valeurs suivies (non détenues) dans une poche : cours, variation, mini-courbe
+- [x] Modale de création/modification : nom + sélection des valeurs (multi-appartenance)
+- [x] Suppression d'une poche (les transactions restent)
+- [x] Poches proposées dans la saisie manuelle ; préférences partagées avec la Vue d'ensemble
+      (voir docs/poches.md)
+- [ ] Réordonner les cartes (plus tard)
 
 ### Phase 4 — Analyse d'une action
 - [ ] Barre latérale : recherche (insensible aux accents), Mon portefeuille, Consultées récemment

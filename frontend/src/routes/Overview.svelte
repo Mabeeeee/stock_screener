@@ -8,11 +8,12 @@
   import EmptyState from '../lib/components/EmptyState.svelte'
   import ManualEntryModal from '../lib/components/ManualEntryModal.svelte'
   import PerfChart from '../lib/components/PerfChart.svelte'
+  import PeriodPicker from '../lib/components/PeriodPicker.svelte'
   import PositionsTable from '../lib/components/PositionsTable.svelte'
   import SegmentedControl from '../lib/components/SegmentedControl.svelte'
   import SummaryCard from '../lib/components/SummaryCard.svelte'
   import TransactionJournal from '../lib/components/TransactionJournal.svelte'
-  import { PERIODS, periodChange, periodLong } from '../lib/perf'
+  import { periodChange, periodLong } from '../lib/perf'
   import { prefs } from '../lib/prefs.svelte'
   import { href } from '../lib/router.svelte'
   import { serverStatus } from '../lib/status.svelte'
@@ -127,13 +128,7 @@
   <SummaryCard summary={portfolio.summary} {perf} period={prefs.period} bind:unit={prefs.unit} />
 
   <section class="card perf" aria-label="Courbe de performance">
-    <div class="periods" role="group" aria-label="Période">
-      {#each PERIODS as p (p.id)}
-        <button type="button" aria-pressed={prefs.period === p.id} onclick={() => pickPeriod(p.id)}>
-          {p.label}
-        </button>
-      {/each}
-    </div>
+    <PeriodPicker value={prefs.period} onchange={pickPeriod} />
     <div class="plot">
       <PerfChart {perf} unit={prefs.unit} label={chartLabel} />
     </div>
@@ -197,31 +192,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 24px;
-  }
-  .periods {
-    flex: 0 0 120px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .periods button {
-    height: var(--control-height);
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-text-secondary);
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-  }
-  .periods button:hover {
-    background: var(--color-bg);
-  }
-  .periods button[aria-pressed='true'] {
-    background: var(--color-accent-soft);
-    color: var(--color-accent-text);
-    font-weight: 600;
   }
   .plot {
     flex: 999 1 560px;

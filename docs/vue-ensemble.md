@@ -16,7 +16,8 @@ n'est fait dans le navigateur (voir [calculs.md](calculs.md)).
 | Périodes, unités, heure de Paris (fonctions pures) | `frontend/src/lib/perf.ts` |
 | Formats (cours en devise, montants, pastilles) | `frontend/src/lib/format.ts` |
 | État des cours partagé (en-tête + Vue d'ensemble) | `frontend/src/lib/status.svelte.ts` |
-| Préférences d'affichage | `frontend/src/lib/prefs.svelte.ts` |
+| Liste des périodes | `frontend/src/lib/components/PeriodPicker.svelte` (aussi dans les Poches) |
+| Préférences d'affichage (partagées avec les Poches) | `frontend/src/lib/prefs.svelte.ts` |
 | Tests (Vitest) | `frontend/src/lib/*.test.ts` |
 
 ---
@@ -168,7 +169,9 @@ flowchart LR
   à la demande.
 
 **Préférences** : période, unité et tendance Jour / Mois sont gardées dans le `localStorage`
-(clé `overview-prefs`) et retrouvées à la réouverture. Par défaut : 1 mois, en %, Jour.
+(clé `overview-prefs`) et retrouvées à la réouverture. Par défaut : 1 mois, en %, Jour. Elles
+sont **partagées avec l'écran Poches** (voir [poches.md](poches.md)), qui y garde aussi la poche
+affichée.
 
 ---
 
