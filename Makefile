@@ -1,4 +1,4 @@
-.PHONY: install dev run serve test test-network prices lint format check build-front
+.PHONY: install dev run serve test test-front test-network prices lint format check build-front
 
 install:        ## dépendances Python + frontend
 	uv sync
@@ -16,8 +16,12 @@ serve: build-front ## serveur seul, à ouvrir dans un navigateur
 build-front:
 	cd frontend && npm run build
 
-test:
+test:           ## tests Python (backend) et Vitest (fonctions du frontend)
 	uv run pytest
+	cd frontend && npm test
+
+test-front:     ## Vitest seul
+	cd frontend && npm test
 
 test-network:   ## tests sur les vrais services (Yahoo), hors `make check`
 	uv run pytest -m network
