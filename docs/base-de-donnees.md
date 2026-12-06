@@ -14,6 +14,7 @@ l'aperçu Markdown de VS Code.
 | Référentiel des valeurs et recherche | voir [referentiel-valeurs.md](referentiel-valeurs.md) |
 | Valorisation et performances (avec les cours) | voir [calculs.md](calculs.md) |
 | Cours, taux de change et leur cache | voir [cours.md](cours.md) |
+| Saisie manuelle et import des avis PDF | voir [import.md](import.md) |
 
 **Historique du schéma :**
 
@@ -22,6 +23,7 @@ l'aperçu Markdown de VS Code.
 | 1 | `0001_initial.sql` | Toutes les tables de base |
 | 2 | `0002_referential.sql` | ISIN facultatif, `search_name`, `listing.market` et `listing.source`, table `app_meta` |
 | 3 | `0003_fx_bar.sql` | Table `fx_bar` : cache des taux de change EUR/devise |
+| 4 | `0004_trade_date_known.sql` | `trade.date_known` : ouverture saisie sans date |
 
 ---
 
@@ -82,6 +84,7 @@ erDiagram
         text kind "OPENING | BUY | SELL"
         text executed_at "UTC"
         int time_known "0 = date seule"
+        int date_known "0 = ouverture sans date"
         decimal quantity
         decimal price "devise de cotation"
         text currency
@@ -136,7 +139,9 @@ erDiagram
 - **`app_meta`** : petites informations internes en clé / valeur (date de la dernière mise à
   jour du référentiel…).
 - **`trade`** est le journal. Aucune table ne stocke de quantité ni de PRU : ils sont
-  **toujours recalculés** à partir du journal (voir §4).
+  **toujours recalculés** à partir du journal (voir §4). Il est alimenté par la saisie
+  manuelle et l'import des avis (voir [import.md](import.md)). `date_known = 0` marque une
+  ouverture saisie sans date : `executed_at` est alors l'instant de la saisie.
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
 - **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.

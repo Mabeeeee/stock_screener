@@ -38,6 +38,7 @@ stock_screener/
 │       ├── providers/          # PriceProvider (interface) + YFinanceProvider
 │       ├── prices/             # cache des cours et des taux, synchronisation, rafraîchissement
 │       ├── portfolio/          # portefeuille valorisé : positions, performances, mini-courbes
+│       ├── transactions/       # comptes et journal : saisie manuelle, suppression
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
@@ -56,6 +57,7 @@ stock_screener/
 - Référentiel des valeurs et recherche : voir [docs/referentiel-valeurs.md](docs/referentiel-valeurs.md).
 - Cours, taux de change et cache : voir [docs/cours.md](docs/cours.md).
 - Valorisation et performances : voir [docs/calculs.md](docs/calculs.md).
+- Saisie manuelle et import des avis PDF : voir [docs/import.md](docs/import.md).
 
 ### Principes
 
@@ -84,12 +86,16 @@ de savoir dans quel ordre ont eu lieu deux opérations du même jour. Les avis d
 donnent l'heure, l'ISIN, une référence unique, le détail des frais, le taux de change et la
 place d'exécution.
 
-**Saisie manuelle.** Un bouton « Importer manuellement une valeur » au-dessus du tableau des
-positions (Vue d'ensemble) : recherche de la valeur, quantité, PRU (frais inclus), date
-d'ouverture (facultative, mais sans elle pas de performance historique) et poche (facultative).
-Pour respecter le principe du journal, la saisie crée une **transaction d'ouverture**
-(quantité × PRU à une date) : PRU, performances et ventes ultérieures fonctionnent sans cas
-particulier.
+**Saisie manuelle.** Un bouton « Importer manuellement une valeur » (Vue d'ensemble) :
+recherche de la valeur, quantité, PRU (frais inclus) et date d'ouverture facultative. Pour
+respecter le principe du journal, la saisie crée une **transaction d'ouverture**
+(quantité × PRU) : PRU, performances et ventes ultérieures fonctionnent sans cas particulier.
+Sans date, la position entre dans les performances **au cours du marché** le jour de la saisie
+(pas de faux gain). La même modale permet de saisir un achat ou une vente sans avis. La poche
+sera proposée avec les écrans des poches (phase 3).
+
+Détail de la saisie, de la lecture des avis, de l'aperçu et des écrans :
+[docs/import.md](docs/import.md).
 
 **Format des avis Fortuneo** (constaté sur des avis réels, PDF texte, pas de scan) :
 - un avis couvre une séance et peut contenir plusieurs valeurs et plusieurs opérations par
@@ -122,7 +128,7 @@ particulier.
 
 **TTF et PRU.** La TTF est stockée à part et répartie, au calcul du PRU, sur les achats de la
 valeur ce jour-là au prorata des montants. L'ordre d'import des avis n'a donc pas d'importance.
-L'aperçu signale un achat d'une grande capitalisation française sans TTF, ou une TTF sans achat.
+L'aperçu signale une TTF sans achat de la valeur ce jour-là.
 
 **Interface.** Glisser-déposer de plusieurs PDF et **« Importer un dossier »** (tous les
 `Ereleve*.pdf` d'un dossier, ceux déjà importés sont ignorés).
@@ -158,9 +164,11 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
       (voir docs/calculs.md)
 - [x] Référentiel des instruments (liste Euronext) + recherche nom / ticker / ISIN
 - [x] Recherche en ligne (Yahoo) des valeurs hors Euronext, par nom ou par ISIN
-- [ ] Saisie manuelle : position d'ouverture et transactions (achat, vente, frais)
+- [x] Saisie manuelle : position d'ouverture (avec ou sans date) et transactions (achat, vente,
+      frais), comptes PEA / CTO, suppression (voir docs/import.md)
 - [x] ~~**TODO (moi)** : fournir des avis Fortuneo réels~~ (opérations, plusieurs valeurs, TTF)
-- [ ] Import des avis PDF Fortuneo (opérations + TTF), voir « Import des transactions »
+- [x] Import des avis PDF Fortuneo (opérations + TTF) : lecture, contrôles, ISIN → valeur,
+      dédoublonnage, aperçu puis validation (voir docs/import.md)
 - [x] Répartition de la TTF dans le PRU
 - [x] Tests unitaires des calculs
 
@@ -169,8 +177,9 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [ ] Graphique de performance, 8 périodes (Jour, Semaine, 1 mois, 3 mois, 6 mois, YTD, 3 ans, 5 ans)
 - [ ] Bascule % / €
 - [ ] Tableau des positions (Qté, PRU, Cours, Valeur, Perf. totale, Perf. jour, poids) trié par valeur
-- [ ] Bouton « Importer manuellement une valeur » au-dessus du tableau
-- [ ] Écran d'import des avis PDF : glisser-déposer, import d'un dossier, aperçu puis validation
+- [x] Bouton « Importer manuellement une valeur » (pour l'instant au-dessus du journal des
+      transactions ; à placer au-dessus du tableau des positions)
+- [x] Écran d'import des avis PDF : glisser-déposer, import d'un dossier, aperçu puis validation
 - [ ] Sparklines de tendance (jour / mois)
 
 ### Phase 3 — Poches

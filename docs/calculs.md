@@ -24,7 +24,7 @@ transactions et des cours. `portfolio/service.py` fait la lecture.
 | Performance | En €, gain avec achats et ventes neutralisés ; en %, rendement pondéré par le temps (§3) |
 | Devises | Le cours reste dans la devise de cotation (jamais converti) ; PRU, valeur et performances en €, change inclus |
 | Valeur sans cours | Comptée à son coût de revient (plus-value nulle) et signalée |
-| Position d'ouverture saisie | Un achat au PRU, à sa date |
+| Position d'ouverture saisie | Un achat au PRU, à sa date ; sans date, entre au cours du marché le jour de la saisie |
 | Comptes | PEA et CTO additionnés ; une valeur sur les deux comptes = une ligne, PRU combiné |
 | Dividendes | Pas encore de source : non comptés |
 
@@ -90,11 +90,18 @@ jour, une semaine) :
 
 ```
 Entrées_k   = achats et ouvertures du pas (montant net, frais inclus) + TTF du pas
+              (ouverture saisie sans date : sa valeur au cours du marché, voir plus bas)
 Sorties_k   = ventes du pas (montant net encaissé)
 
 rendement_k = (V_k + Sorties_k) / (V_{k-1} + Entrées_k) − 1
 gain_k      =  V_k + Sorties_k  −  V_{k-1} − Entrées_k
 ```
+
+**Ouverture saisie sans date** (`trade.date_known = 0`, voir [import.md](import.md), § 3).
+Elle est enregistrée à l'instant de la saisie, et entre dans les performances **à sa valeur
+de marché** à ce point (quantité × cours × change), pas à son PRU : l'écart entre ton PRU et
+le cours du jour n'est pas un gain de ce jour-là. Sans cours connu, elle entre à son coût. Le
+PRU et la plus-value latente, eux, utilisent bien ton PRU.
 
 - **En €** : gain de la période = somme des gains. C'est le vrai gain, plus-values réalisées
   comprises, quels que soient tes achats et ventes.
@@ -216,7 +223,7 @@ d'ensemble.
 - **Pas de filtre par compte** pour l'instant : PEA et CTO sont additionnés (roadmap).
 - **Position d'ouverture** : comptée comme un achat au PRU à sa date. Si la position a été
   constituée en plusieurs fois, la courbe avant cette date est approximative. Sans date, elle
-  ne peut pas entrer dans les courbes passées.
+  entre au cours du marché le jour de la saisie : pas de courbe avant ce jour-là.
 - **Historique incomplet** (vente de plus de titres que détenus) : la position est signalée
   (`incomplete`) ; le produit de la vente compte en entier dans les sorties, ce qui peut
   gonfler la performance de ce jour-là.
