@@ -88,8 +88,8 @@ Règle vérifiée sur un échantillon de chaque place : tous les tickers existen
 sauf quelques lignes très peu liquides d'Euronext Access Paris (bons de souscription, valeurs
 radiées). Celles-ci restent cherchables ; elles n'auront simplement pas de cours.
 
-> Bon à savoir pour le futur `PriceProvider` : yfinance renvoie souvent une dernière ligne
-> à `NaN` (séance en cours ou non clôturée). Il faudra l'écarter.
+> Les lignes à `NaN` renvoyées par yfinance (séance non clôturée, jour férié d'une place)
+> sont écartées par le `PriceProvider` : voir [cours.md](cours.md).
 
 ### Mise à jour
 

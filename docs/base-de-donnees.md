@@ -12,6 +12,7 @@ l'aperçu Markdown de VS Code.
 | Modèles Python (lecture / écriture) | `backend/stock_screener/db/models.py` |
 | Calcul des positions et du PRU | `backend/stock_screener/domain/positions.py` |
 | Référentiel des valeurs et recherche | voir [referentiel-valeurs.md](referentiel-valeurs.md) |
+| Cours, taux de change et leur cache | voir [cours.md](cours.md) |
 
 **Historique du schéma :**
 
@@ -19,6 +20,7 @@ l'aperçu Markdown de VS Code.
 |---|---|---|
 | 1 | `0001_initial.sql` | Toutes les tables de base |
 | 2 | `0002_referential.sql` | ISIN facultatif, `search_name`, `listing.market` et `listing.source`, table `app_meta` |
+| 3 | `0003_fx_bar.sql` | Table `fx_bar` : cache des taux de change EUR/devise |
 
 ---
 
@@ -38,6 +40,12 @@ erDiagram
     app_meta {
         text key PK "referential.euronext.refreshed_at"
         text value
+    }
+    fx_bar {
+        text currency PK "USD, GBP..."
+        text interval PK "5m | 1d"
+        text ts PK "UTC"
+        real close "USD pour 1 EUR"
     }
 
     account {
@@ -104,7 +112,7 @@ erDiagram
     }
     price_bar {
         int listing_id PK
-        text interval PK "5m | 1d | 1wk"
+        text interval PK "5m | 1d (1wk inutilisé)"
         text ts PK "UTC"
         real open
         real high
@@ -130,7 +138,9 @@ erDiagram
   **toujours recalculés** à partir du journal (voir §4).
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
-- **`price_bar`** n'est qu'un cache : on peut le vider sans rien perdre.
+- **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.
+  Cours non ajustés des dividendes ; dates des barres quotidiennes à `T00:00:00Z`.
+  L'hebdo est calculé à partir du quotidien (voir [cours.md](cours.md)).
 
 ### Qui écrit quoi
 
@@ -144,6 +154,7 @@ flowchart LR
     PDF -->|ISIN → valeur| I
     SAISIE -->|recherche| I
     YF["yfinance"] -->|cours| B[(price_bar)]
+    YF -->|taux EUR/devise| FX[(fx_bar)]
     UI["Poches (UI)"] --> P[(pocket / pocket_member)]
     T & X --> CALC{{"domain/positions.py"}}
     CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
