@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { moveActive, parseInstrumentId } from './analysis'
+import {
+  formatVolume,
+  fromHigh,
+  moveActive,
+  parseInstrumentId,
+  quoteMoment,
+  rangePosition,
+  signedPrice,
+} from './analysis'
 
 describe('identifiant dans l’URL', () => {
   it('accepte un entier positif', () => {
@@ -24,5 +32,30 @@ describe('navigation au clavier', () => {
   })
   it('liste vide : reste sur le champ', () => {
     expect(moveActive(-1, 0, 'ArrowDown')).toBe(-1)
+  })
+})
+
+describe('fiche', () => {
+  it('variation signée dans la devise', () => {
+    expect(signedPrice(2.05, 'EUR')).toBe('+2,05 €')
+    expect(signedPrice(-0.85, 'USD')).toBe('−0,85 $US')
+  })
+  it('volumes compacts', () => {
+    expect(formatVolume(845)).toBe('845')
+    expect(formatVolume(12_340)).toBe('12,3 k')
+    expect(formatVolume(1_234_567)).toBe('1,2 M')
+    expect(formatVolume(null)).toBe('—')
+  })
+  it('moment du cours à l’heure de Paris, sans heure pour le quotidien', () => {
+    expect(quoteMoment('2026-12-04T15:00:00Z')).toBe('4 déc. 2026, 16:00')
+    expect(quoteMoment('2026-07-03T13:35:00Z')).toBe('3 juil. 2026, 15:35')
+    expect(quoteMoment('2026-12-04T00:00:00Z')).toBe('4 déc. 2026')
+  })
+  it('place dans l’intervalle 52 semaines', () => {
+    expect(rangePosition(150, 100, 200)).toBe(0.5)
+    expect(rangePosition(250, 100, 200)).toBe(1)
+    expect(rangePosition(100, 100, 100)).toBeNull()
+    expect(fromHigh(180, 200)).toBeCloseTo(-0.1)
+    expect(fromHigh(210, 200)).toBe(0)
   })
 })

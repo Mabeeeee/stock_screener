@@ -2,20 +2,36 @@
   // Analyse d'une action : barre latérale (recherche, Mon portefeuille, Consultées
   // récemment) et fiche de la valeur choisie (#/analyse/42). Voir docs/analyse.md.
   import { untrack } from 'svelte'
-  import { api, type SearchHit, type Sidebar } from '../lib/api'
+  import { api, type SheetResponse, type Sidebar } from '../lib/api'
   import { parseInstrumentId } from '../lib/analysis'
   import AnalysisSidebar from '../lib/components/AnalysisSidebar.svelte'
   import Card from '../lib/components/Card.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
+  import StockSheet from '../lib/components/StockSheet.svelte'
   import { router } from '../lib/router.svelte'
   import { serverStatus } from '../lib/status.svelte'
 
+  /** Attente des cours d'une valeur tout juste ouverte : toutes les 2 s, 40 s au plus. */
+  const LOADING_POLL_MS = 2_000
+  const LOADING_MAX_POLLS = 20
+
   let sidebar = $state<Sidebar | null>(null)
   let sidebarError = $state<string | null>(null)
-  let value = $state<SearchHit | null>(null)
-  let valueError = $state<string | null>(null)
+  let data = $state<SheetResponse | null>(null)
+  let sheetError = $state<string | null>(null)
+  let polls = $state(0)
+  let pollTimer: ReturnType<typeof setTimeout> | undefined
 
   const selectedId = $derived(parseInstrumentId(router.param))
+  const sheet = $derived(data?.sheet.instrument_id === selectedId ? data.sheet : null)
+  /** Valeur avec ticker, sans cours encore : le rafraîchissement est en train de la charger. */
+  const loading = $derived(
+    !!sheet &&
+      !sheet.quote &&
+      !!sheet.ticker &&
+      !data?.price_error &&
+      polls < LOADING_MAX_POLLS,
+  )
 
   async function loadSidebar() {
     try {
@@ -26,21 +42,45 @@
     }
   }
 
-  async function open(id: number | null) {
-    valueError = null
-    if (id === null) {
-      value = null
-      return
-    }
-    if (value?.instrument_id !== id) value = null
+  async function loadSheet(id: number): Promise<boolean> {
     try {
-      const hit = await api.instrument(id)
-      if (selectedId !== id) return // une autre valeur a été choisie entre-temps
-      value = hit
+      const response = await api.sheet(id)
+      if (selectedId !== id) return false // une autre valeur a été choisie entre-temps
+      data = response
+      sheetError = null
+      return true
+    } catch (e) {
+      if (selectedId === id) sheetError = (e as Error).message
+      return false
+    }
+  }
+
+  /** Recharge la fiche tant que ses cours ne sont pas arrivés. */
+  function waitForPrices(id: number) {
+    clearTimeout(pollTimer)
+    if (!loading) return
+    pollTimer = setTimeout(async () => {
+      polls += 1
+      if (selectedId !== id) return
+      const had = !!sheet?.quote
+      if ((await loadSheet(id)) && !had && sheet?.quote) await loadSidebar()
+      waitForPrices(id)
+    }, LOADING_POLL_MS)
+  }
+
+  async function open(id: number | null) {
+    clearTimeout(pollTimer)
+    polls = 0
+    sheetError = null
+    if (id === null) return
+    try {
+      // D'abord noter la consultation : la valeur devient suivie et ses cours sont chargés
       await api.recordView(id)
     } catch (e) {
-      valueError = (e as Error).message
+      sheetError = (e as Error).message
+      return
     }
+    if (await loadSheet(id)) waitForPrices(id)
     await loadSidebar()
   }
 
@@ -50,14 +90,26 @@
     untrack(() => open(id))
   })
 
-  // Nouveaux cours (toutes les 5 min en séance) : cours et variations de la liste
+  // Barre latérale au montage, même sans valeur choisie
+  $effect(() => {
+    untrack(() => {
+      if (selectedId === null) loadSidebar()
+    })
+    return () => clearTimeout(pollTimer)
+  })
+
+  // Nouveaux cours (toutes les 5 min en séance) : fiche et liste
   let lastQuotes: string | null | undefined = undefined
   $effect(() => {
     const asOf = serverStatus.status?.quotes_as_of ?? null
     if (asOf === lastQuotes) return
     const first = lastQuotes === undefined
     lastQuotes = asOf
-    if (!first) untrack(() => loadSidebar())
+    if (first) return
+    untrack(() => {
+      loadSidebar()
+      if (selectedId !== null) loadSheet(selectedId)
+    })
   })
 
   async function clearRecent() {
@@ -74,30 +126,23 @@
   <AnalysisSidebar data={sidebar} {selectedId} error={sidebarError} onclear={clearRecent} />
 
   <div class="sheet">
-    {#if valueError}
-      <Card label="Analyse d'une action">
-        <EmptyState title="Valeur introuvable" text={valueError} />
-      </Card>
-    {:else if selectedId === null}
+    {#if selectedId === null}
       <Card label="Analyse d'une action">
         <EmptyState
           title="Choisis une valeur"
           text="Cherche une action par son nom, son ticker ou son ISIN, ou ouvre une ligne de ton portefeuille dans la liste de gauche."
         />
       </Card>
-    {:else if value}
-      <Card label="Fiche de {value.name}">
-        <header class="identity">
-          <h1>{value.name}</h1>
-          <p class="muted">
-            {[value.ticker ?? 'sans ticker', value.market ?? value.mic, value.currency, value.isin]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </header>
+    {:else if sheetError}
+      <Card label="Analyse d'une action">
+        <EmptyState title="Valeur introuvable" text={sheetError} />
+      </Card>
+    {:else if sheet}
+      <StockSheet {sheet} {loading} priceError={data?.price_error ?? null} />
+      <Card title="Graphique">
         <EmptyState
-          title="Fiche en préparation"
-          text="Cours, variation du jour et indicateurs arrivent à l'étape suivante ; puis le graphique en chandeliers."
+          title="Graphique en chandeliers"
+          text="Chandeliers, volume, moyennes mobiles et outils de tracé : prochaine étape."
         />
       </Card>
     {:else}
@@ -120,16 +165,6 @@
     flex-direction: column;
     gap: 24px;
     min-width: 0;
-  }
-  .identity {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  h1 {
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
   }
   .loading {
     padding: 24px 0;

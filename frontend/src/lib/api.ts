@@ -407,6 +407,79 @@ export interface Sidebar {
   recent: SidebarLine[]
 }
 
+export interface SheetQuote {
+  /** Devise de cotation. */
+  price: number
+  previous_close: number | null
+  change: number | null
+  /** Ratio. */
+  change_pct: number | null
+  as_of: string
+  /** Séance du cours (YYYY-MM-DD). */
+  session: string
+  stale: boolean
+}
+
+export interface SessionRange {
+  day: string
+  open: number
+  high: number
+  low: number
+  volume: number | null
+}
+
+export interface Extreme {
+  price: number
+  day: string
+}
+
+/** Ma position sur la valeur (tous comptes), en euros. */
+export interface SheetPosition {
+  quantity: DecimalText
+  pru_eur: DecimalText | null
+  cost_eur: DecimalText
+  value_eur: number
+  has_price: boolean
+  unrealized_eur: number
+  unrealized_pct: number | null
+  day_gain_eur: number
+  day_return_pct: number | null
+  /** Part du portefeuille (ratio). */
+  weight: number
+  incomplete: boolean
+}
+
+export interface Sheet {
+  instrument_id: number
+  name: string
+  isin: string | null
+  kind: InstrumentKind
+  listing_id: number | null
+  ticker: string | null
+  mic: string | null
+  market: string | null
+  currency: string | null
+  /** Cours tenus à jour par le rafraîchissement. */
+  tracked: boolean
+  /** null : aucun cours en cache (pas encore chargé, ou sans ticker). */
+  quote: SheetQuote | null
+  session: SessionRange | null
+  high_52w: Extreme | null
+  low_52w: Extreme | null
+  avg_volume_3m: number | null
+  volume_sessions: number
+  /** null : non détenue. */
+  position: SheetPosition | null
+  realized_eur: DecimalText
+  pockets: { id: number; name: string }[]
+}
+
+export interface SheetResponse {
+  sheet: Sheet
+  /** Échec de la dernière synchronisation pour ce ticker, sinon null. */
+  price_error: string | null
+}
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -455,6 +528,7 @@ export const api = {
   deletePocket: (id: number) => del(`/pockets/${id}`),
   addPocketMember: (id: number, instrumentId: number) =>
     post<void>(`/pockets/${id}/members`, { instrument_id: instrumentId }),
+  sheet: (instrumentId: number) => get<SheetResponse>(`/analysis/instruments/${instrumentId}`),
   analysisSidebar: () => get<Sidebar>('/analysis/sidebar'),
   recordView: (instrumentId: number) =>
     post<void>('/analysis/recent', { instrument_id: instrumentId }),
