@@ -10,7 +10,7 @@ valeurs. Une valeur peut appartenir à plusieurs poches, et une poche peut conte
 | Page | `frontend/src/routes/Pockets.svelte` (`#/poches`) |
 | Modale Nouvelle / Modifier | `frontend/src/lib/components/PocketModal.svelte` |
 | Liste des périodes (partagée avec la Vue d'ensemble) | `frontend/src/lib/components/PeriodPicker.svelte` |
-| Tableau des valeurs (lignes suivies comprises) | `frontend/src/lib/components/PositionsTable.svelte` |
+| Tableau des valeurs (lignes suivies comprises ; le nom ouvre la fiche Analyse) | `frontend/src/lib/components/PositionsTable.svelte` |
 | Fonctions pures (libellés des cartes, choix de la modale) | `frontend/src/lib/pockets.ts`, testées dans `pockets.test.ts` |
 | Composition et chiffres | `backend/stock_screener/pockets/service.py` |
 | Routes | `backend/stock_screener/api/pockets.py` |

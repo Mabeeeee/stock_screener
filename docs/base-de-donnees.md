@@ -16,6 +16,7 @@ l'aperçu Markdown de VS Code.
 | Cours, taux de change et leur cache | voir [cours.md](cours.md) |
 | Saisie manuelle et import des avis PDF | voir [import.md](import.md) |
 | Vue d'ensemble (affichage) | voir [vue-ensemble.md](vue-ensemble.md) |
+| Analyse d'une action (consultées récemment) | voir [analyse.md](analyse.md) |
 
 **Historique du schéma :**
 
@@ -25,6 +26,7 @@ l'aperçu Markdown de VS Code.
 | 2 | `0002_referential.sql` | ISIN facultatif, `search_name`, `listing.market` et `listing.source`, table `app_meta` |
 | 3 | `0003_fx_bar.sql` | Table `fx_bar` : cache des taux de change EUR/devise |
 | 4 | `0004_trade_date_known.sql` | `trade.date_known` : ouverture saisie sans date |
+| 5 | `0005_recent_view.sql` | Table `recent_view` : valeurs consultées récemment dans l'Analyse |
 
 ---
 
@@ -41,6 +43,7 @@ erDiagram
     listing ||--o{ price_bar : "cours"
     pocket ||--o{ pocket_member : ""
     instrument ||--o{ pocket_member : ""
+    instrument ||--o| recent_view : "consultée"
     app_meta {
         text key PK "referential.euronext.refreshed_at"
         text value
@@ -115,6 +118,10 @@ erDiagram
         int pocket_id PK
         int instrument_id PK
     }
+    recent_view {
+        int instrument_id PK
+        text viewed_at "UTC"
+    }
     price_bar {
         int listing_id PK
         text interval PK "5m | 1d (1wk inutilisé)"
@@ -143,6 +150,8 @@ erDiagram
   **toujours recalculés** à partir du journal (voir §4). Il est alimenté par la saisie
   manuelle et l'import des avis (voir [import.md](import.md)). `date_known = 0` marque une
   ouverture saisie sans date : `executed_at` est alors l'instant de la saisie.
+- **`recent_view`** : les valeurs ouvertes dans l'Analyse, une ligne par valeur, 12 au plus
+  (voir [analyse.md](analyse.md)). Simple historique de navigation, sans effet sur les calculs.
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
 - **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.
@@ -164,6 +173,7 @@ flowchart LR
     YF -->|taux EUR/devise| FX[(fx_bar)]
     UI["Écran Poches<br/>(pockets/service.py)"] -->|création, modification, suppression| P[(pocket / pocket_member)]
     SAISIE -->|cases « Poches »| P
+    AN["Écran Analyse<br/>(analysis/service.py)"] -->|ouverture d'une fiche| RV[(recent_view)]
     T & X --> CALC{{"domain/positions.py"}}
     CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
 ```

@@ -41,6 +41,7 @@ stock_screener/
 │       ├── transactions/       # comptes et journal : saisie manuelle, suppression
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
+│       ├── analysis/           # analyse d'une action : barre latérale, consultées récemment
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
 ├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
@@ -60,6 +61,7 @@ stock_screener/
 - Saisie manuelle et import des avis PDF : voir [docs/import.md](docs/import.md).
 - Vue d'ensemble (KPI, courbe, positions) : voir [docs/vue-ensemble.md](docs/vue-ensemble.md).
 - Poches thématiques (cartes, valeurs suivies, modale) : voir [docs/poches.md](docs/poches.md).
+- Analyse d'une action (barre latérale, fiche) : voir [docs/analyse.md](docs/analyse.md).
 
 ### Principes
 
@@ -200,7 +202,8 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [ ] Réordonner les cartes (plus tard)
 
 ### Phase 4 — Analyse d'une action
-- [ ] Barre latérale : recherche (insensible aux accents), Mon portefeuille, Consultées récemment
+- [x] Barre latérale : recherche (insensible aux accents, clavier), Mon portefeuille, Consultées
+      récemment (en base, 12 valeurs) ; lien depuis les tableaux (voir docs/analyse.md)
 - [ ] Fiche : cours, variation du jour, KPI (PRU, perf. totale, plus haut/bas, volume moyen…)
 - [ ] Graphique en chandeliers + volume
 - [ ] Moyennes mobiles 10/50/100/200 (à partir de 3 mois ; en semaines sur 3 et 5 ans)

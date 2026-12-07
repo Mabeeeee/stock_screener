@@ -136,7 +136,8 @@ Positions ouvertes, triées par valeur décroissante (ordre de `GET /portfolio`)
 - **à vérifier** : triangle orange à côté du nom, pour un historique incomplet ou une anomalie
   du journal (TTF sans achat ce jour-là…), détaillées dans l'infobulle.
 
-Un clic sur une ligne ne fait rien pour l'instant : il ouvrira la fiche Analyse (phase 4).
+Le nom de la valeur est un lien vers sa fiche dans l'Analyse (`#/analyse/<id>`, voir
+[analyse.md](analyse.md)).
 
 **Mini-courbes** : `GET /portfolio/sparklines?range=day|month` (cours en devise de cotation).
 Verte si le dernier point est au-dessus du premier, orange sinon. La bascule Jour / Mois ne

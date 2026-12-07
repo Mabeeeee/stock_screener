@@ -10,6 +10,7 @@ les retrouve depuis une barre de recherche ou à partir de l'ISIN d'un avis Fort
 | Normalisation du texte, contrôle des ISIN | `backend/stock_screener/referential/normalize.py` |
 | Recherche en ligne (Yahoo) | `backend/stock_screener/referential/online.py` |
 | Mise à jour, recherche, ajout | `backend/stock_screener/referential/service.py` |
+| Recherche côté écran (saisie manuelle, barre latérale de l'Analyse) | `frontend/src/lib/search.svelte.ts` |
 | Mise à jour automatique au lancement | `backend/stock_screener/referential/background.py` |
 | Routes HTTP | `backend/stock_screener/api/instruments.py` |
 
@@ -216,6 +217,7 @@ transaction, et le PRU est en € quoi qu'il arrive.
 | Méthode | Route | Rôle |
 |---|---|---|
 | `GET` | `/api/instruments/search?q=&limit=20` | Recherche locale (≤ 50 résultats) |
+| `GET` | `/api/instruments/{id}` | Une valeur et sa cotation de référence (fiche de l'Analyse) |
 | `GET` | `/api/instruments/search/online?q=` | Recherche Yahoo, avec pour chaque résultat l'`instrument_id` s'il est déjà connu |
 | `POST` | `/api/instruments/from-online` | Ajoute un résultat en ligne (corps : le `candidate` reçu, plus `isin` éventuel) |
 | `GET` | `/api/referential` | Date de mise à jour, nombre de valeurs et de cotations |
