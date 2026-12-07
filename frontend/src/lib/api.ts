@@ -384,6 +384,29 @@ export interface Pocket extends PocketIn {
   id: number
 }
 
+// --- Analyse ----------------------------------------------------------------------------
+
+/** Une valeur de la barre latérale de l'Analyse. */
+export interface SidebarLine {
+  instrument_id: number
+  name: string
+  ticker: string | null
+  currency: string | null
+  /** Devise de cotation ; null : aucun cours en cache. */
+  price: number | null
+  /** Ratio, en devise de cotation. */
+  day_change_pct: number | null
+  stale: boolean
+  held: boolean
+}
+
+export interface Sidebar {
+  /** Positions ouvertes, par valeur décroissante. */
+  portfolio: SidebarLine[]
+  /** De la plus récente à la plus ancienne. */
+  recent: SidebarLine[]
+}
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -406,6 +429,7 @@ export const api = {
     ),
   searchInstruments: (q: string) =>
     get<SearchHit[]>(`/instruments/search?q=${encodeURIComponent(q)}&limit=8`),
+  instrument: (id: number) => get<SearchHit>(`/instruments/${id}`),
   searchOnline: (q: string) =>
     get<OnlineHit[]>(`/instruments/search/online?q=${encodeURIComponent(q)}`),
   addFromOnline: (hit: OnlineHit) =>
@@ -431,4 +455,8 @@ export const api = {
   deletePocket: (id: number) => del(`/pockets/${id}`),
   addPocketMember: (id: number, instrumentId: number) =>
     post<void>(`/pockets/${id}/members`, { instrument_id: instrumentId }),
+  analysisSidebar: () => get<Sidebar>('/analysis/sidebar'),
+  recordView: (instrumentId: number) =>
+    post<void>('/analysis/recent', { instrument_id: instrumentId }),
+  clearRecent: () => del('/analysis/recent'),
 }

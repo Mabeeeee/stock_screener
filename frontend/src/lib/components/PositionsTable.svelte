@@ -5,6 +5,7 @@
   import type { PositionLine, WatchLine } from '../api'
   import { badge, fmt, formatDateTime, formatPrice, frDecimal, toneOf } from '../format'
   import type { Unit } from '../perf'
+  import { analysisHref } from '../router.svelte'
   import Sparkline from './Sparkline.svelte'
 
   interface Props {
@@ -73,7 +74,7 @@
               <span class="badge" aria-hidden="true">{badge(p.ticker, p.name)}</span>
               <span class="lines">
                 <span class="strong">
-                  {p.name}
+                  <a class="open" href={analysisHref(p.instrument_id)} title="Ouvrir la fiche de {p.name}">{p.name}</a>
                   {#if p.incomplete || p.anomalies.length}
                     <span class="warn" role="img" aria-label={warning(p)} title={warning(p)}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -122,7 +123,7 @@
             <div class="name">
               <span class="badge" aria-hidden="true">{badge(w.ticker, w.name)}</span>
               <span class="lines">
-                <span class="strong">{w.name}</span>
+                <span class="strong"><a class="open" href={analysisHref(w.instrument_id)} title="Ouvrir la fiche de {w.name}">{w.name}</a></span>
                 <span class="muted small">{w.sold ? 'Vendue' : 'Suivie'} · non détenue</span>
               </span>
             </div>
@@ -178,6 +179,14 @@
   }
   .strong {
     font-weight: 600;
+  }
+  .open {
+    color: inherit;
+    text-decoration: none;
+  }
+  .open:hover {
+    color: var(--color-accent-text);
+    text-decoration: underline;
   }
   .small {
     font-size: var(--text-xs);

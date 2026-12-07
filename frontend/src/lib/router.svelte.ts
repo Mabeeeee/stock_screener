@@ -25,17 +25,30 @@ function currentPath(): string {
   return hash === '' ? '/' : hash
 }
 
-function resolve(path: string): Route {
-  return routes.find((r) => r.path === path) ?? routes[0]
+/** Route et paramètre éventuel : `/analyse/42` → Analyse, « 42 ». */
+export function resolve(path: string): { route: Route; param: string | null } {
+  for (const route of routes) {
+    if (path === route.path) return { route, param: null }
+    if (route.path !== '/' && path.startsWith(`${route.path}/`)) {
+      return { route, param: decodeURIComponent(path.slice(route.path.length + 1)) || null }
+    }
+  }
+  return { route: routes[0], param: null }
 }
 
 class Router {
-  route = $state<Route>(resolve(currentPath()))
+  #initial = resolve(currentPath())
+  route = $state<Route>(this.#initial.route)
+  /** Paramètre de la route : valeur ouverte dans l'Analyse… */
+  param = $state<string | null>(this.#initial.param)
 
   constructor() {
     window.addEventListener('hashchange', () => {
-      this.route = resolve(currentPath())
-      window.scrollTo(0, 0)
+      const { route, param } = resolve(currentPath())
+      // Changer de valeur dans l'Analyse ne remonte pas en haut de la page
+      if (route.id !== this.route.id) window.scrollTo(0, 0)
+      this.route = route
+      this.param = param
     })
   }
 }
@@ -44,4 +57,9 @@ export const router = new Router()
 
 export function href(path: string): string {
   return `#${path}`
+}
+
+/** Fiche d'une valeur dans l'Analyse. */
+export function analysisHref(instrumentId: number): string {
+  return href(`/analyse/${instrumentId}`)
 }

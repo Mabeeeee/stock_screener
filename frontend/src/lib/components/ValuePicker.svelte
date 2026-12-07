@@ -2,7 +2,8 @@
   // Choix d'une valeur : référentiel local à la frappe, puis Yahoo à la demande (une valeur
   // absente du référentiel y est ajoutée quand on la choisit).
   import { untrack } from 'svelte'
-  import { api, type OnlineHit, type SearchHit } from '../api'
+  import type { OnlineHit, SearchHit } from '../api'
+  import { InstrumentSearch } from '../search.svelte'
 
   interface Props {
     value: SearchHit | null
@@ -15,66 +16,22 @@
   let { value = $bindable(), label = 'Valeur', initialQuery = '', onpick }: Props = $props()
 
   // Texte de départ seulement : la saisie prend ensuite le relais
-  let query = $state(untrack(() => initialQuery))
-  let hits = $state<SearchHit[]>([])
-  let online = $state<OnlineHit[] | null>(null)
-  let busy = $state(false)
-  let error = $state<string | null>(null)
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const search = new InstrumentSearch(untrack(() => initialQuery))
   const id = `vp-${Math.random().toString(36).slice(2, 8)}`
 
-  function onInput() {
-    online = null
-    error = null
-    clearTimeout(timer)
-    const q = query.trim()
-    if (q.length < 2) {
-      hits = []
-      return
-    }
-    timer = setTimeout(async () => {
-      try {
-        hits = await api.searchInstruments(q)
-      } catch (e) {
-        error = (e as Error).message
-      }
-    }, 200)
-  }
-
-  async function searchOnline() {
-    busy = true
-    error = null
-    try {
-      online = await api.searchOnline(query.trim())
-    } catch (e) {
-      error = (e as Error).message
-    } finally {
-      busy = false
-    }
-  }
-
   async function pickOnline(hit: OnlineHit) {
-    busy = true
-    error = null
-    try {
-      pick(await api.addFromOnline(hit))
-    } catch (e) {
-      error = (e as Error).message
-    } finally {
-      busy = false
-    }
+    const added = await search.addOnline(hit)
+    if (added) pick(added)
   }
 
   function pick(hit: SearchHit) {
     value = hit
-    hits = []
-    online = null
-    query = ''
+    search.clear()
     onpick?.(hit)
   }
 
   $effect(() => {
-    if (initialQuery && !value) onInput()
+    if (initialQuery && !value) untrack(() => search.input())
   })
 </script>
 
@@ -96,13 +53,13 @@
         type="search"
         autocomplete="off"
         placeholder="Nom, ticker ou ISIN"
-        bind:value={query}
-        oninput={onInput}
+        bind:value={search.query}
+        oninput={() => search.input()}
       />
     </label>
-    {#if hits.length || online || query.trim().length >= 2}
+    {#if search.hits.length || search.online || search.active}
       <ul class="results" role="listbox" aria-label="Résultats">
-        {#each hits as h (h.instrument_id)}
+        {#each search.hits as h (h.instrument_id)}
           <li>
             <button type="button" onclick={() => pick(h)}>
               <strong>{h.name}</strong>
@@ -110,10 +67,10 @@
             </button>
           </li>
         {/each}
-        {#if online}
-          {#each online as o (o.candidate.symbol)}
+        {#if search.online}
+          {#each search.online as o (o.candidate.symbol)}
             <li>
-              <button type="button" disabled={busy} onclick={() => pickOnline(o)}>
+              <button type="button" disabled={search.busy} onclick={() => pickOnline(o)}>
                 <strong>{o.candidate.name}</strong>
                 <span class="muted">{o.candidate.symbol} · {o.candidate.exchange_label}{o.instrument_id ? ' · déjà au référentiel' : ''}</span>
               </button>
@@ -121,17 +78,17 @@
           {:else}
             <li class="muted empty">Aucun résultat sur Internet.</li>
           {/each}
-        {:else if query.trim().length >= 2}
+        {:else if search.active}
           <li>
-            <button type="button" class="online" disabled={busy} onclick={searchOnline}>
-              {busy ? 'Recherche…' : `Chercher « ${query.trim()} » sur Internet (Yahoo)`}
+            <button type="button" class="online" disabled={search.busy} onclick={() => search.searchOnline()}>
+              {search.busy ? 'Recherche…' : `Chercher « ${search.trimmed} » sur Internet (Yahoo)`}
             </button>
           </li>
         {/if}
       </ul>
     {/if}
   {/if}
-  {#if error}<p class="notice error">{error}</p>{/if}
+  {#if search.error}<p class="notice error">{search.error}</p>{/if}
 </div>
 
 <style>
