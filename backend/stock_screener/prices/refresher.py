@@ -87,6 +87,11 @@ class PriceRefresher:
         self._wake.set()
         return self.state()
 
+    def wake(self) -> None:
+        """Passage de boucle immédiat, sans synchronisation complète : charge tout de suite
+        une valeur suivie qui n'a encore aucun cours (fiche de l'Analyse)."""
+        self._wake.set()
+
     def state(self) -> RefreshState:
         with self._state_lock:
             return self._state

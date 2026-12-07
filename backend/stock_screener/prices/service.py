@@ -20,7 +20,7 @@ from sqlalchemy import delete, func
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, col, select
 
-from stock_screener.db.models import FxBar, Listing, PocketMember, PriceBar, Trade
+from stock_screener.db.models import FxBar, Listing, PocketMember, PriceBar, RecentView, Trade
 from stock_screener.db.types import utc_now
 from stock_screener.domain.bars import Bar, weekly_from_daily
 from stock_screener.domain.currency import BASE_CURRENCY, fx_ticker, major_currency
@@ -51,10 +51,12 @@ class SyncReport:
 
 def tracked_instrument_ids(session: Session) -> set[int]:
     """Valeurs à suivre : celles qui ont des transactions (soldées comprises, pour
-    l'historique de performance) et celles qui sont dans une poche."""
+    l'historique de performance), celles qui sont dans une poche et celles consultées
+    récemment dans l'Analyse (12 au plus, voir docs/analyse.md)."""
     traded = session.exec(select(Trade.instrument_id).distinct()).all()
     pocketed = session.exec(select(PocketMember.instrument_id).distinct()).all()
-    return set(traded) | set(pocketed)
+    viewed = session.exec(select(RecentView.instrument_id)).all()
+    return set(traded) | set(pocketed) | set(viewed)
 
 
 def pricing_listings(session: Session, instrument_ids: set[int]) -> tuple[list[Listing], list[int]]:

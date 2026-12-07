@@ -1,16 +1,21 @@
-"""Analyse d'une action : barre latérale (Mon portefeuille, Consultées récemment).
+"""Analyse d'une action : barre latérale (Mon portefeuille, Consultées récemment) et fiche
+d'une valeur (cours, séance, 52 semaines, volume moyen, position).
 
 Voir docs/analyse.md.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import delete
 from sqlmodel import Session, col, select
 
-from stock_screener.db.models import Instrument, Listing, RecentView
+from stock_screener.db.models import Instrument, Listing, Pocket, PocketMember, RecentView
 from stock_screener.db.types import utc_now
+from stock_screener.domain.enums import BarInterval, InstrumentKind
+from stock_screener.domain.market import WEEKS_52, Extreme, SessionRange, market_stats
+from stock_screener.domain.quotes import compute_quote
 from stock_screener.portfolio import service as portfolio_service
 from stock_screener.prices import service as prices
 from stock_screener.prices.sessions import is_stale
@@ -97,4 +102,149 @@ def _line(session: Session, instrument_id: int, held: bool, now: datetime) -> Si
         day_change_pct=quote.change_pct if quote else None,
         stale=bool(listing and is_stale(listing.mic, listing.ticker, quote and quote.as_of, now)),
         held=held,
+    )
+
+
+# --- Fiche -----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SheetQuote:
+    price: float  # devise de cotation
+    previous_close: float | None
+    change: float | None
+    change_pct: float | None  # ratio
+    as_of: datetime
+    session: date
+    stale: bool
+
+
+@dataclass(frozen=True)
+class SheetPosition:
+    """Ma position sur la valeur (tous comptes) ; montants en euros."""
+
+    quantity: Decimal
+    pru_eur: Decimal | None
+    cost_eur: Decimal
+    value_eur: float
+    has_price: bool
+    unrealized_eur: float
+    unrealized_pct: float | None
+    day_gain_eur: float
+    day_return_pct: float | None
+    weight: float  # part du portefeuille
+    incomplete: bool
+
+
+@dataclass(frozen=True)
+class PocketRef:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class Sheet:
+    instrument_id: int
+    name: str
+    isin: str | None
+    kind: InstrumentKind
+    listing_id: int | None
+    ticker: str | None
+    mic: str | None
+    market: str | None
+    currency: str | None
+    tracked: bool  # cours tenus à jour par le rafraîchissement
+    quote: SheetQuote | None  # None : aucun cours en cache (pas encore chargé, ou sans ticker)
+    session: SessionRange | None  # séance du dernier cours
+    high_52w: Extreme | None
+    low_52w: Extreme | None
+    avg_volume_3m: float | None
+    volume_sessions: int
+    position: SheetPosition | None  # None : non détenue
+    realized_eur: Decimal  # plus-value réalisée sur la valeur (ventes passées)
+    pockets: list[PocketRef]
+
+
+def sheet(session: Session, instrument_id: int, now: datetime | None = None) -> Sheet:
+    now = now or utc_now()
+    instrument = session.get(Instrument, instrument_id)
+    if instrument is None:
+        raise UnknownInstrumentError(f"Valeur {instrument_id} inconnue")
+    listing = session.exec(
+        select(Listing).where(
+            Listing.instrument_id == instrument_id, col(Listing.is_pricing).is_(True)
+        )
+    ).first()
+
+    quote, stats = None, None
+    if listing and listing.id:
+        daily = prices.load_bars(session, listing.id, BarInterval.D1, start=now - WEEKS_52)
+        intraday = prices.load_bars(
+            session, listing.id, BarInterval.M5, start=now - prices.QUOTE_INTRADAY_WINDOW
+        )
+        raw = compute_quote(daily, intraday)
+        if raw:
+            quote = SheetQuote(
+                price=raw.price,
+                previous_close=raw.previous_close,
+                change=raw.change,
+                change_pct=raw.change_pct,
+                as_of=raw.as_of,
+                session=raw.session,
+                stale=is_stale(listing.mic, listing.ticker, raw.as_of, now),
+            )
+        stats = market_stats(daily, intraday, raw.session if raw else None, now.date())
+
+    line = next(
+        (
+            p
+            for p in portfolio_service.portfolio(session, now).positions
+            if p.instrument_id == instrument_id
+        ),
+        None,
+    )
+    own = portfolio_service.portfolio(session, now, {instrument_id}).summary
+    pockets = session.exec(
+        select(Pocket)
+        .join(PocketMember, PocketMember.pocket_id == Pocket.id)
+        .where(PocketMember.instrument_id == instrument_id)
+        .order_by(col(Pocket.sort_order), col(Pocket.id))
+    ).all()
+
+    return Sheet(
+        instrument_id=instrument_id,
+        name=instrument.name,
+        isin=instrument.isin,
+        kind=instrument.kind,
+        listing_id=listing.id if listing else None,
+        ticker=listing.ticker if listing else None,
+        mic=listing.mic if listing else None,
+        market=listing.market if listing else None,
+        currency=listing.currency if listing else None,
+        tracked=instrument_id in prices.tracked_instrument_ids(session),
+        quote=quote,
+        session=stats.session if stats else None,
+        high_52w=stats.high_52w if stats else None,
+        low_52w=stats.low_52w if stats else None,
+        avg_volume_3m=stats.avg_volume_3m if stats else None,
+        volume_sessions=stats.volume_sessions if stats else 0,
+        position=_position(line) if line else None,
+        realized_eur=own.realized_eur,
+        pockets=[PocketRef(id=p.id, name=p.name) for p in pockets],
+    )
+
+
+def _position(line: portfolio_service.PositionLine) -> SheetPosition:
+    return SheetPosition(
+        quantity=line.quantity,
+        pru_eur=line.pru_eur,
+        cost_eur=line.cost_eur,
+        value_eur=line.value_eur,
+        has_price=line.has_price,
+        unrealized_eur=line.unrealized_eur,
+        unrealized_pct=line.unrealized_pct,
+        day_gain_eur=line.day_gain_eur,
+        day_return_pct=line.day_return_pct,
+        weight=line.weight,
+        incomplete=line.incomplete,
     )
