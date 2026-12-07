@@ -109,6 +109,15 @@ class PocketMember(SQLModel, table=True):
     instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
 
 
+class RecentView(SQLModel, table=True):
+    """Valeur consultée dans l'Analyse : une ligne par valeur, la dernière consultation."""
+
+    __tablename__ = "recent_view"
+
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+    viewed_at: datetime = Field(sa_type=UTCDateTime)
+
+
 class PriceBar(SQLModel, table=True):
     __tablename__ = "price_bar"
 

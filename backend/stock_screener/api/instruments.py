@@ -38,6 +38,15 @@ def search_online(
         raise HTTPException(502, f"Recherche en ligne indisponible : {exc}") from exc
 
 
+@router.get("/instruments/{instrument_id}")
+def get_instrument(session: SessionDep, instrument_id: int) -> service.SearchHit:
+    """Une valeur du référentiel, avec sa cotation de référence."""
+    hit = service.get_hit(session, instrument_id)
+    if hit is None:
+        raise HTTPException(404, f"Valeur {instrument_id} inconnue")
+    return hit
+
+
 class AddOnline(BaseModel):
     symbol: str
     name: str

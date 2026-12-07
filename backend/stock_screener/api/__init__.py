@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from stock_screener import __version__
 from stock_screener.api import (
+    analysis,
     imports,
     instruments,
     pockets,
@@ -58,6 +59,7 @@ def create_app(
     app.include_router(transactions.router, prefix="/api")
     app.include_router(imports.router, prefix="/api")
     app.include_router(pockets.router, prefix="/api")
+    app.include_router(analysis.router, prefix="/api")
 
     if static_dir is not None and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
