@@ -7,6 +7,7 @@
   import AnalysisSidebar from '../lib/components/AnalysisSidebar.svelte'
   import Card from '../lib/components/Card.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
+  import StockChartCard from '../lib/components/StockChartCard.svelte'
   import StockSheet from '../lib/components/StockSheet.svelte'
   import { router } from '../lib/router.svelte'
   import { serverStatus } from '../lib/status.svelte'
@@ -20,6 +21,7 @@
   let data = $state<SheetResponse | null>(null)
   let sheetError = $state<string | null>(null)
   let polls = $state(0)
+  let chartCard = $state<StockChartCard>()
   let pollTimer: ReturnType<typeof setTimeout> | undefined
 
   const selectedId = $derived(parseInstrumentId(router.param))
@@ -63,7 +65,10 @@
       polls += 1
       if (selectedId !== id) return
       const had = !!sheet?.quote
-      if ((await loadSheet(id)) && !had && sheet?.quote) await loadSidebar()
+      if ((await loadSheet(id)) && !had && sheet?.quote) {
+        chartCard?.reload() // premiers cours : le graphique aussi
+        await loadSidebar()
+      }
       waitForPrices(id)
     }, LOADING_POLL_MS)
   }
@@ -139,12 +144,9 @@
       </Card>
     {:else if sheet}
       <StockSheet {sheet} {loading} priceError={data?.price_error ?? null} />
-      <Card title="Graphique">
-        <EmptyState
-          title="Graphique en chandeliers"
-          text="Chandeliers, volume, moyennes mobiles et outils de tracé : prochaine étape."
-        />
-      </Card>
+      {#key sheet.instrument_id}
+        <StockChartCard bind:this={chartCard} instrumentId={sheet.instrument_id} name={sheet.name} />
+      {/key}
     {:else}
       <Card label="Analyse d'une action">
         <p class="muted loading">Chargement…</p>

@@ -227,7 +227,9 @@ Pour valoriser une valeur cotée en devise, il faut le taux EUR/devise :
 ## 8. Lecture
 
 - `load_bars(session, listing_id, interval, start=None)` : barres en cache d'une cotation,
-  triées ; `1wk` est calculé à partir du quotidien.
+  triées ; `1wk` est calculé à partir du quotidien. Le graphique en chandeliers de l'Analyse
+  lit tout le quotidien (pour les moyennes mobiles) et regroupe le 5 min en 30 min pour la
+  période Semaine (voir [analyse.md](analyse.md) §6).
 - `latest_quote(session, listing_id)` : dernier cours et variation du jour (§10).
 - `listings_without_daily(session, ids)` : cotations sans aucun cours en cache (§9).
 - `quotes_as_of(session)` : horodatage des derniers cours (dernière barre 5 min, sinon

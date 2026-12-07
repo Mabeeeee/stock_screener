@@ -41,7 +41,7 @@ stock_screener/
 │       ├── transactions/       # comptes et journal : saisie manuelle, suppression
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
-│       ├── analysis/           # analyse d'une action : barre latérale, consultées récemment
+│       ├── analysis/           # analyse d'une action : barre latérale, fiche, graphique, tracés
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
 ├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
@@ -61,7 +61,7 @@ stock_screener/
 - Saisie manuelle et import des avis PDF : voir [docs/import.md](docs/import.md).
 - Vue d'ensemble (KPI, courbe, positions) : voir [docs/vue-ensemble.md](docs/vue-ensemble.md).
 - Poches thématiques (cartes, valeurs suivies, modale) : voir [docs/poches.md](docs/poches.md).
-- Analyse d'une action (barre latérale, fiche) : voir [docs/analyse.md](docs/analyse.md).
+- Analyse d'une action (barre latérale, fiche, chandeliers, tracés) : voir [docs/analyse.md](docs/analyse.md).
 
 ### Principes
 
@@ -207,10 +207,13 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] Fiche : cours, variation du jour, séance, plus haut/bas 52 semaines, volume moyen 3 mois,
       ma position (PRU, perf. totale, poids, réalisé), poches ; cours chargés à l'ouverture
       (voir docs/analyse.md)
-- [ ] Graphique en chandeliers + volume
-- [ ] Moyennes mobiles 10/50/100/200 (à partir de 3 mois ; en semaines sur 3 et 5 ans)
-- [ ] Outils de tracé : ligne de tendance, ligne horizontale, effacer — persistés par action
-- [ ] Lien vers la recherche avancée
+- [x] Graphique en chandeliers + volume : 5 min (Jour), 30 min (Semaine), quotidien, hebdo
+      (3 et 5 ans), légende au survol
+- [x] Moyennes mobiles 10/50/100/200 (à partir de 3 mois ; en semaines sur 3 et 5 ans),
+      calculées sur tout l'historique, couleurs validées
+- [x] Outils de tracé : ligne de tendance, ligne horizontale, gomme, tout effacer — persistés
+      par action, en instants et prix (voir docs/analyse.md)
+- [x] Lien vers la recherche avancée
 
 ### Phase 5 — Recherche avancée
 - [ ] Santé financière : CA, EBITDA, résultat net, dette nette, free cash-flow sur plusieurs années

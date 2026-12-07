@@ -27,6 +27,7 @@ l'aperçu Markdown de VS Code.
 | 3 | `0003_fx_bar.sql` | Table `fx_bar` : cache des taux de change EUR/devise |
 | 4 | `0004_trade_date_known.sql` | `trade.date_known` : ouverture saisie sans date |
 | 5 | `0005_recent_view.sql` | Table `recent_view` : valeurs consultées récemment dans l'Analyse |
+| 6 | `0006_drawing.sql` | Table `drawing` : tracés du graphique de l'Analyse, par valeur |
 
 ---
 
@@ -44,6 +45,7 @@ erDiagram
     pocket ||--o{ pocket_member : ""
     instrument ||--o{ pocket_member : ""
     instrument ||--o| recent_view : "consultée"
+    instrument ||--o{ drawing : "tracés"
     app_meta {
         text key PK "referential.euronext.refreshed_at"
         text value
@@ -122,6 +124,15 @@ erDiagram
         int instrument_id PK
         text viewed_at "UTC"
     }
+    drawing {
+        int id PK
+        int instrument_id FK
+        text kind "TREND | HLINE"
+        int t1 "secondes UTC"
+        real p1
+        int t2
+        real p2
+    }
     price_bar {
         int listing_id PK
         text interval PK "5m | 1d (1wk inutilisé)"
@@ -152,6 +163,10 @@ erDiagram
   ouverture saisie sans date : `executed_at` est alors l'instant de la saisie.
 - **`recent_view`** : les valeurs ouvertes dans l'Analyse, une ligne par valeur, 12 au plus
   (voir [analyse.md](analyse.md)). Simple historique de navigation, sans effet sur les calculs.
+  Ces valeurs sont aussi tenues à jour par le rafraîchissement des cours.
+- **`drawing`** : les tracés du graphique de l'Analyse (lignes de tendance, lignes
+  horizontales), par valeur. Instants en secondes UTC, prix en devise de cotation ; un
+  `CHECK` impose les champs remplis selon le type. Supprimés avec leur valeur.
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
 - **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.
@@ -174,6 +189,7 @@ flowchart LR
     UI["Écran Poches<br/>(pockets/service.py)"] -->|création, modification, suppression| P[(pocket / pocket_member)]
     SAISIE -->|cases « Poches »| P
     AN["Écran Analyse<br/>(analysis/service.py)"] -->|ouverture d'une fiche| RV[(recent_view)]
+    AN -->|outils de tracé| DR[(drawing)]
     T & X --> CALC{{"domain/positions.py"}}
     CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
 ```
