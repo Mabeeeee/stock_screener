@@ -204,7 +204,9 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 ### Phase 4 — Analyse d'une action
 - [x] Barre latérale : recherche (insensible aux accents, clavier), Mon portefeuille, Consultées
       récemment (en base, 12 valeurs) ; lien depuis les tableaux (voir docs/analyse.md)
-- [ ] Fiche : cours, variation du jour, KPI (PRU, perf. totale, plus haut/bas, volume moyen…)
+- [x] Fiche : cours, variation du jour, séance, plus haut/bas 52 semaines, volume moyen 3 mois,
+      ma position (PRU, perf. totale, poids, réalisé), poches ; cours chargés à l'ouverture
+      (voir docs/analyse.md)
 - [ ] Graphique en chandeliers + volume
 - [ ] Moyennes mobiles 10/50/100/200 (à partir de 3 mois ; en semaines sur 3 et 5 ans)
 - [ ] Outils de tracé : ligne de tendance, ligne horizontale, effacer — persistés par action

@@ -145,15 +145,21 @@ somme des volumes connus.
 
 `prices/service.py` :
 - `sync_tracked(session, provider)` : toutes les valeurs suivies ;
-- `sync_listings(session, provider, listings)` : des cotations précises (page Analyse plus
-  tard, `make prices` avec des tickers).
+- `sync_listings(session, provider, listings)` : des cotations précises (`make prices` avec
+  des tickers).
 
 ### Quelles valeurs
 
-Les **valeurs suivies** sont celles qui ont des transactions (y compris les positions soldées,
-pour l'historique de performance) et celles qui sont dans une poche. Pour chacune, on prend
-la cotation de référence. Une valeur sans cotation de référence ou sans ticker est listée
-dans `SyncReport.unpriced`. Les autres valeurs seront chargées à la demande (phase 4).
+Les **valeurs suivies** (`tracked_instrument_ids`) sont :
+- celles qui ont des transactions (y compris les positions soldées, pour l'historique de
+  performance) ;
+- celles qui sont dans une poche ;
+- celles **consultées récemment** dans l'Analyse (table `recent_view`, 12 au plus, voir
+  [analyse.md](analyse.md)). C'est ainsi qu'une valeur quelconque a ses cours **à la
+  demande** : ouvrir sa fiche la rend suivie, et le rafraîchissement la charge aussitôt.
+
+Pour chacune, on prend la cotation de référence. Une valeur sans cotation de référence ou
+sans ticker est listée dans `SyncReport.unpriced`. Les autres valeurs n'ont pas de cours.
 
 ### Déroulement
 
@@ -286,9 +292,13 @@ flowchart TD
 | Échec | Gardé dans l'état, nouvel essai au cycle suivant | Le cache n'est jamais vidé |
 
 `trigger()` demande une synchronisation complète immédiate, sans l'attendre : c'est ce
-qu'utilise le bouton d'actualisation. La saisie d'une transaction ou l'ajout d'une valeur à
-une poche s'en serviront aussi (de toute façon, une valeur sans cours est chargée dans la
-minute).
+qu'utilise le bouton d'actualisation, ainsi que la création ou la modification d'une poche.
+
+`wake()` réveille seulement la boucle, **sans** synchronisation complète : le passage suivant
+charge tout de suite les valeurs suivies qui n'ont encore aucun cours. C'est ce qu'utilise
+l'ouverture d'une fiche dans l'Analyse (`POST /api/analysis/recent`) : les cours d'une valeur
+jamais vue arrivent en 2 à 3 s, sur 5 ans d'historique. Sans réveil, une valeur sans cours
+serait de toute façon chargée dans la minute.
 
 **État** (`RefreshState`, en mémoire) :
 
