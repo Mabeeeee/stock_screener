@@ -51,7 +51,10 @@
       <span class="badge" aria-hidden="true">{badge(sheet.ticker, sheet.name)}</span>
       <div>
         <h1>{sheet.name}</h1>
-        <p class="muted">{identity}</p>
+        <p class="muted">
+          {identity}
+          · <a href={href(`/recherche/${sheet.instrument_id}`)}>Recherche avancée</a>
+        </p>
         {#if position || sheet.pockets.length || sheet.kind === 'ETF'}
           <ul class="chips" aria-label="Étiquettes">
             {#if sheet.kind === 'ETF'}<li class="chip">ETF</li>{/if}

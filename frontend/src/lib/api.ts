@@ -480,6 +480,44 @@ export interface SheetResponse {
   price_error: string | null
 }
 
+/** Chandelier : `time` en secondes UTC (5 et 30 min) ou `YYYY-MM-DD`. */
+export interface Candle {
+  time: number | string
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number | null
+}
+
+export type MaLength = 10 | 50 | 100 | 200
+
+export interface StockChart {
+  instrument_id: number
+  period: Period
+  interval: '5m' | '30m' | '1d' | '1wk'
+  currency: string | null
+  bars: Candle[]
+  /** Vides avant 3 mois ; points absents tant que la moyenne n'existe pas. */
+  averages: { length: MaLength; points: { time: number | string; value: number }[] }[]
+  /** Moyennes en séances ou en semaines ; null : pas de moyennes sur cette période. */
+  ma_unit: 'day' | 'week' | null
+}
+
+export type DrawingKind = 'TREND' | 'HLINE'
+
+/** Tracé : instants en secondes UTC, prix en devise de cotation. */
+export interface Drawing {
+  id: number
+  kind: DrawingKind
+  t1: number | null
+  p1: number
+  t2: number | null
+  p2: number | null
+}
+
+export type DrawingIn = Omit<Drawing, 'id'>
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -529,6 +567,14 @@ export const api = {
   addPocketMember: (id: number, instrumentId: number) =>
     post<void>(`/pockets/${id}/members`, { instrument_id: instrumentId }),
   sheet: (instrumentId: number) => get<SheetResponse>(`/analysis/instruments/${instrumentId}`),
+  chart: (instrumentId: number, period: Period) =>
+    get<StockChart>(`/analysis/instruments/${instrumentId}/chart?period=${period}`),
+  drawings: (instrumentId: number) =>
+    get<Drawing[]>(`/analysis/instruments/${instrumentId}/drawings`),
+  addDrawing: (instrumentId: number, body: DrawingIn) =>
+    post<Drawing>(`/analysis/instruments/${instrumentId}/drawings`, body),
+  deleteDrawing: (id: number) => del(`/analysis/drawings/${id}`),
+  clearDrawings: (instrumentId: number) => del(`/analysis/instruments/${instrumentId}/drawings`),
   analysisSidebar: () => get<Sidebar>('/analysis/sidebar'),
   recordView: (instrumentId: number) =>
     post<void>('/analysis/recent', { instrument_id: instrumentId }),

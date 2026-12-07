@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  barChange,
+  distanceToSegment,
   formatVolume,
   fromHigh,
+  logicalToTime,
   moveActive,
   parseInstrumentId,
   quoteMoment,
   rangePosition,
   signedPrice,
+  timeToLogical,
+  toSeconds,
 } from './analysis'
 
 describe('identifiant dans l’URL', () => {
@@ -57,5 +62,45 @@ describe('fiche', () => {
     expect(rangePosition(100, 100, 100)).toBeNull()
     expect(fromHigh(180, 200)).toBeCloseTo(-0.1)
     expect(fromHigh(210, 200)).toBe(0)
+  })
+})
+
+describe('graphique', () => {
+  const day = 86_400
+  const times = [0, day, 2 * day, 5 * day] // jeudi, vendredi… lundi
+
+  it('dates à minuit UTC', () => {
+    expect(toSeconds('2026-12-04')).toBe(Date.UTC(2026, 11, 4) / 1000)
+    expect(toSeconds(1234)).toBe(1234)
+  })
+  it('instant → index logique, avec interpolation et prolongement', () => {
+    expect(timeToLogical(day, times)).toBe(1)
+    expect(timeToLogical(1.5 * day, times)).toBe(1.5)
+    expect(timeToLogical(3.5 * day, times)).toBe(2.5)
+    expect(timeToLogical(8 * day, times)).toBe(4)
+    expect(timeToLogical(-day, times)).toBe(-1)
+    expect(timeToLogical(5, [])).toBeNull()
+  })
+  it('index logique → instant', () => {
+    expect(logicalToTime(1.5, times)).toBe(1.5 * day)
+    expect(logicalToTime(4, times)).toBe(8 * day)
+    expect(logicalToTime(-1, times)).toBe(-day)
+    for (const t of [0.3 * day, 2 * day, 4 * day]) {
+      expect(logicalToTime(timeToLogical(t, times)!, times)).toBe(t)
+    }
+  })
+  it('distance au segment', () => {
+    expect(distanceToSegment({ x: 5, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 })).toBe(3)
+    expect(distanceToSegment({ x: 14, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 })).toBe(5)
+    expect(distanceToSegment({ x: 1, y: 1 }, { x: 0, y: 0 }, { x: 0, y: 0 })).toBeCloseTo(Math.SQRT2)
+  })
+  it('variation d’une barre', () => {
+    const bars = [
+      { open: 100, close: 102 },
+      { open: 101, close: 99.96 },
+    ]
+    expect(barChange(bars, 0)).toBeCloseTo(0.02)
+    expect(barChange(bars, 1)).toBeCloseTo(-0.02)
+    expect(barChange(bars, 2)).toBeNull()
   })
 })

@@ -70,3 +70,67 @@ export function rangePosition(price: number, low: number, high: number): number 
 export function fromHigh(price: number, high: number): number | null {
   return high > 0 ? Math.min(0, price / high - 1) : null
 }
+
+// --- Graphique : temps, index des barres, géométrie des tracés -----------------------------
+
+/** Outil actif sur le graphique. */
+export type ChartTool = 'none' | 'trend' | 'hline' | 'erase'
+
+/** Temps d'une barre en secondes UTC : une date seule est à minuit UTC (convention des barres). */
+export function toSeconds(time: number | string): number {
+  return typeof time === 'number' ? time : Date.parse(`${time}T00:00:00Z`) / 1000
+}
+
+/**
+ * Position (index logique, fractionnaire) d'un instant parmi les barres affichées (`times`,
+ * secondes UTC triées). Entre deux barres : interpolation. Avant la première ou après la
+ * dernière : prolongée à l'espacement des deux barres du bord. Un tracé fait en quotidien se
+ * place ainsi en hebdomadaire, en 30 min ou hors de l'écran.
+ */
+export function timeToLogical(t: number, times: number[]): number | null {
+  const n = times.length
+  if (n === 0) return null
+  if (n === 1) return t === times[0] ? 0 : null
+  if (t <= times[0]) return (t - times[0]) / (times[1] - times[0])
+  if (t >= times[n - 1]) return n - 1 + (t - times[n - 1]) / (times[n - 1] - times[n - 2])
+  let lo = 0
+  let hi = n - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (times[mid] <= t) lo = mid
+    else hi = mid
+  }
+  return lo + (t - times[lo]) / (times[hi] - times[lo])
+}
+
+/** Inverse de `timeToLogical` : instant (secondes UTC, arrondi) d'un index logique. */
+export function logicalToTime(logical: number, times: number[]): number | null {
+  const n = times.length
+  if (n < 2) return n === 1 ? times[0] : null
+  const i = Math.min(Math.max(Math.floor(logical), 0), n - 2)
+  return Math.round(times[i] + (logical - i) * (times[i + 1] - times[i]))
+}
+
+/** Distance (px) d'un point au segment [a, b] : pour effacer le tracé cliqué. */
+export function distanceToSegment(
+  p: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len2 = dx * dx + dy * dy
+  const k = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+  return Math.hypot(p.x - (a.x + k * dx), p.y - (a.y + k * dy))
+}
+
+/** Variation d'une barre par rapport à la clôture précédente (ratio), ou à son ouverture. */
+export function barChange(
+  bars: { open: number; close: number }[],
+  index: number,
+): number | null {
+  const bar = bars[index]
+  if (!bar) return null
+  const base = index > 0 ? bars[index - 1].close : bar.open
+  return base ? bar.close / base - 1 : null
+}
