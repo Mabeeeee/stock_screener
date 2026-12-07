@@ -34,6 +34,11 @@ class ListingSource(StrEnum):
     MANUAL = "MANUAL"
 
 
+class DrawingKind(StrEnum):
+    TREND = "TREND"  # ligne de tendance entre deux points
+    HLINE = "HLINE"  # ligne horizontale à un prix
+
+
 class BarInterval(StrEnum):
     M5 = "5m"
     D1 = "1d"

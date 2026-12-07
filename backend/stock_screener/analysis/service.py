@@ -4,6 +4,7 @@ d'une valeur (cours, séance, 52 semaines, volume moyen, position).
 Voir docs/analyse.md.
 """
 
+import math
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -11,10 +12,20 @@ from decimal import Decimal
 from sqlalchemy import delete
 from sqlmodel import Session, col, select
 
-from stock_screener.db.models import Instrument, Listing, Pocket, PocketMember, RecentView
+from stock_screener.db.models import (
+    Drawing,
+    Instrument,
+    Listing,
+    Pocket,
+    PocketMember,
+    RecentView,
+)
 from stock_screener.db.types import utc_now
-from stock_screener.domain.enums import BarInterval, InstrumentKind
+from stock_screener.domain.bars import Bar
+from stock_screener.domain.chart import ChartData, chart_data
+from stock_screener.domain.enums import BarInterval, DrawingKind, InstrumentKind
 from stock_screener.domain.market import WEEKS_52, Extreme, SessionRange, market_stats
+from stock_screener.domain.performance import Period
 from stock_screener.domain.quotes import compute_quote
 from stock_screener.portfolio import service as portfolio_service
 from stock_screener.prices import service as prices
@@ -24,6 +35,14 @@ RECENT_LIMIT = 12  # valeurs gardées dans « Consultées récemment »
 
 
 class UnknownInstrumentError(LookupError):
+    pass
+
+
+class UnknownDrawingError(LookupError):
+    pass
+
+
+class DrawingError(ValueError):
     pass
 
 
@@ -248,3 +267,113 @@ def _position(line: portfolio_service.PositionLine) -> SheetPosition:
         weight=line.weight,
         incomplete=line.incomplete,
     )
+
+
+# --- Graphique -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Chart:
+    instrument_id: int
+    period: Period
+    currency: str | None
+    data: ChartData
+
+
+def _pricing_listing(session: Session, instrument_id: int) -> Listing | None:
+    if session.get(Instrument, instrument_id) is None:
+        raise UnknownInstrumentError(f"Valeur {instrument_id} inconnue")
+    return session.exec(
+        select(Listing).where(
+            Listing.instrument_id == instrument_id, col(Listing.is_pricing).is_(True)
+        )
+    ).first()
+
+
+def chart(
+    session: Session, instrument_id: int, period: Period, now: datetime | None = None
+) -> Chart:
+    """Barres et moyennes mobiles de la période (tout le cache quotidien sert aux moyennes)."""
+    now = now or utc_now()
+    listing = _pricing_listing(session, instrument_id)
+    daily: list[Bar] = []
+    intraday: list[Bar] = []
+    if listing and listing.id:
+        daily = prices.load_bars(session, listing.id, BarInterval.D1)
+        if period in (Period.DAY, Period.WEEK):
+            intraday = prices.load_bars(
+                session, listing.id, BarInterval.M5, start=now - prices.INTRADAY_DEPTH
+            )
+    return Chart(
+        instrument_id=instrument_id,
+        period=period,
+        currency=listing.currency if listing else None,
+        data=chart_data(period, now, daily, intraday),
+    )
+
+
+# --- Tracés ----------------------------------------------------------------------------
+
+
+def drawings(session: Session, instrument_id: int) -> list[Drawing]:
+    _pricing_listing(session, instrument_id)  # 404 si la valeur n'existe pas
+    return list(
+        session.exec(
+            select(Drawing).where(Drawing.instrument_id == instrument_id).order_by(col(Drawing.id))
+        ).all()
+    )
+
+
+def _price(value: float | None, label: str) -> float:
+    if value is None or not math.isfinite(value) or value <= 0:
+        raise DrawingError(f"{label} : prix positif attendu")
+    return value
+
+
+def add_drawing(
+    session: Session,
+    instrument_id: int,
+    kind: DrawingKind,
+    p1: float,
+    t1: int | None = None,
+    t2: int | None = None,
+    p2: float | None = None,
+) -> Drawing:
+    _pricing_listing(session, instrument_id)
+    if kind is DrawingKind.HLINE:
+        drawing = Drawing(instrument_id=instrument_id, kind=kind, p1=_price(p1, "Ligne"))
+    else:
+        if t1 is None or t2 is None:
+            raise DrawingError("Ligne de tendance : deux instants attendus")
+        if t1 == t2:
+            raise DrawingError("Ligne de tendance : deux points à des instants différents")
+        if t1 > t2:  # toujours de gauche à droite
+            t1, t2, p1, p2 = t2, t1, p2, p1
+        drawing = Drawing(
+            instrument_id=instrument_id,
+            kind=kind,
+            t1=t1,
+            p1=_price(p1, "Point 1"),
+            t2=t2,
+            p2=_price(p2, "Point 2"),
+        )
+    session.add(drawing)
+    session.commit()
+    session.refresh(drawing)
+    return drawing
+
+
+def delete_drawing(session: Session, drawing_id: int) -> None:
+    drawing = session.get(Drawing, drawing_id)
+    if drawing is None:
+        raise UnknownDrawingError(f"Tracé {drawing_id} inconnu")
+    session.delete(drawing)
+    session.commit()
+
+
+def clear_drawings(session: Session, instrument_id: int) -> int:
+    _pricing_listing(session, instrument_id)
+    statement = delete(Drawing).where(col(Drawing.instrument_id) == instrument_id)
+    count = session.exec(statement).rowcount
+    session.commit()
+    return count

@@ -13,6 +13,7 @@ from stock_screener.db.types import DecimalText, EnumText, UTCDateTime, utc_now
 from stock_screener.domain.enums import (
     AccountKind,
     BarInterval,
+    DrawingKind,
     InstrumentKind,
     ListingSource,
     Source,
@@ -116,6 +117,21 @@ class RecentView(SQLModel, table=True):
 
     instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
     viewed_at: datetime = Field(sa_type=UTCDateTime)
+
+
+class Drawing(SQLModel, table=True):
+    """Tracé du graphique de l'Analyse (voir migrations/0006_drawing.sql)."""
+
+    __tablename__ = "drawing"
+
+    id: int | None = Field(default=None, primary_key=True)
+    instrument_id: int = Field(foreign_key="instrument.id")
+    kind: DrawingKind = Field(sa_type=EnumText(DrawingKind))
+    t1: int | None = None  # secondes UTC
+    p1: float
+    t2: int | None = None
+    p2: float | None = None
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
 
 class PriceBar(SQLModel, table=True):
