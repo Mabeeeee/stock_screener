@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Fundamentals } from './api'
 import {
+  barLayout,
+  barPath,
+  chartOptions,
   compactAmount,
+  formatValue,
   formatRatio,
   keyFigures,
   labelOf,
@@ -9,8 +13,10 @@ import {
   multiple,
   pct,
   perShare,
+  rowValues,
   ratioTone,
   signedPct,
+  yearOnYear,
 } from './research'
 
 const nbsp = (s: string) => s.replace(/[  ]/g, ' ')
@@ -139,5 +145,54 @@ describe('chiffres clés', () => {
     ])
     expect(k[2].tone).toBe('down')
     expect(nbsp(k[4].value)).toBe('4,5 %')
+  })
+})
+
+describe('graphique d’évolution', () => {
+  it('options : postes puis ratios, sans lignes vides', () => {
+    const d = data({
+      amounts: [
+        { key: 'revenue', values: [1, 2], estimated: [false, false] },
+        { key: 'ebitda', values: [null, null], estimated: [false, false] },
+      ],
+      ratios: [{ key: 'roe', values: [0.1, null], estimated: [false, false] }],
+    })
+    expect(chartOptions(d)).toEqual([
+      { key: 'revenue', label: "Chiffre d'affaires", group: 'amounts' },
+      { key: 'roe', label: 'ROE', group: 'ratios' },
+    ])
+    expect(rowValues(d, 'roe')).toEqual([0.1, null])
+    expect(rowValues(d, 'inconnu')).toBeNull()
+    expect(nbsp(formatValue(d, 'revenue', 2e9))).toBe('2,0 Md€')
+    expect(nbsp(formatValue(d, 'roe', 0.1))).toBe('10,0 %')
+  })
+  it('barres positives : zéro en bas, la plus grande touche le haut', () => {
+    const { bars, zeroY } = barLayout([50, 100, null], 300, 200, { top: 20, bottom: 20 })
+    expect(zeroY).toBe(180)
+    expect(bars[1]).toMatchObject({ y: 20, height: 160, negative: false })
+    expect(bars[0]).toMatchObject({ y: 100, height: 80 })
+    expect(bars[2]).toMatchObject({ height: 0, value: null })
+    expect(bars[0].x + bars[0].width / 2).toBe(50) // centrée dans sa colonne
+  })
+  it('barres négatives : sous le zéro', () => {
+    const { bars, zeroY } = barLayout([100, -50], 200, 200, { top: 0, bottom: 0 })
+    expect(bars[1].negative).toBe(true)
+    expect(bars[1].y).toBe(zeroY)
+    expect(bars[0].y + bars[0].height).toBe(zeroY)
+  })
+  it('tout à zéro ou vide : pas de division par zéro', () => {
+    expect(barLayout([0, 0], 100, 100).bars[0].height).toBe(0)
+    expect(barLayout([], 100, 100).bars).toEqual([])
+  })
+  it('chemin arrondi, vide sans hauteur', () => {
+    const { bars } = barLayout([100, -50], 200, 200, { top: 0, bottom: 0 })
+    expect(barPath(bars[0])).toMatch(/^M.*Z$/)
+    expect(barPath({ ...bars[0], height: 0 })).toBe('')
+  })
+  it('variation sur un an', () => {
+    expect(yearOnYear([100, 120], 1)).toBeCloseTo(0.2)
+    expect(yearOnYear([100, 120], 0)).toBeNull()
+    expect(yearOnYear([-5, 10], 1)).toBeNull()
+    expect(yearOnYear([null, 10], 1)).toBeNull()
   })
 })

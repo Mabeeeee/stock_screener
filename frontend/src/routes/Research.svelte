@@ -6,15 +6,19 @@
   import Button from '../lib/components/Button.svelte'
   import Card from '../lib/components/Card.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
+  import FundamentalsChart from '../lib/components/FundamentalsChart.svelte'
   import Kpi from '../lib/components/Kpi.svelte'
   import { badge, formatDateTime } from '../lib/format'
   import {
+    chartOptions,
     compactAmount,
     formatRatio,
+    formatValue,
     keyFigures,
     labelOf,
     META,
     ratioTone,
+    rowValues,
   } from '../lib/research'
   import { analysisHref, href, router } from '../lib/router.svelte'
 
@@ -23,6 +27,19 @@
   let loading = $state(false)
   let refreshing = $state(false)
   let loadError = $state<string | null>(null)
+  /** Indicateur du graphique d'évolution (gardé d'une valeur à l'autre s'il existe). */
+  let chartKey = $state('revenue')
+  let chartCard = $state<HTMLElement | null>(null)
+
+  const options = $derived(data && data.status === 'ok' ? chartOptions(data) : [])
+  const shownKey = $derived(
+    options.some((o) => o.key === chartKey) ? chartKey : (options[0]?.key ?? null),
+  )
+
+  function showInChart(key: string) {
+    chartKey = key
+    chartCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
 
   $effect(() => {
     const current = id
@@ -143,6 +160,33 @@
 
     {#if data.status === 'ok'}
       {@const d = data}
+      {#if shownKey}
+        {@const key = shownKey}
+        <div bind:this={chartCard}>
+          <Card title="Évolution" meta={d.currency && d.amounts.some((r) => r.key === key) ? `en ${d.currency}` : undefined}>
+            {#snippet actions()}
+              <label class="visually-hidden" for="chart-key">Indicateur affiché</label>
+              <select id="chart-key" class="input picker" value={key} onchange={(e) => (chartKey = e.currentTarget.value)}>
+                <optgroup label="Comptes">
+                  {#each options.filter((o) => o.group === 'amounts') as o (o.key)}<option value={o.key}>{o.label}</option>{/each}
+                </optgroup>
+                <optgroup label="Indicateurs">
+                  {#each options.filter((o) => o.group === 'ratios') as o (o.key)}<option value={o.key}>{o.label}</option>{/each}
+                </optgroup>
+              </select>
+            {/snippet}
+            <p class="muted help">{META[key]?.help ?? ''}</p>
+            <FundamentalsChart
+              labels={d.years.map((y) => y.label)}
+              values={rowValues(d, key) ?? []}
+              format={(x) => formatValue(d, key, x)}
+              label="{labelOf(key, d.profile)} par exercice"
+              showChange={d.amounts.some((r) => r.key === key)}
+            />
+          </Card>
+        </div>
+      {/if}
+
       <Card title="Comptes annuels" meta={d.currency ? `en ${d.currency}` : undefined}>
         <div class="data-table-wrap">
           <table class="data-table fin">
@@ -155,7 +199,9 @@
             <tbody>
               {#each d.amounts as row (row.key)}
                 <tr class:sub={row.key === 'leases'}>
-                  <th scope="row" class="metric" title={META[row.key]?.help}>{labelOf(row.key, d.profile)}</th>
+                  <th scope="row" class="metric" class:current={row.key === shownKey}>
+                    <button type="button" class="row-link" title="{META[row.key]?.help ?? ''} — Afficher dans le graphique" onclick={() => showInChart(row.key)}>{labelOf(row.key, d.profile)}</button>
+                  </th>
                   {#each row.values as v, i (i)}
                     <td class:tone-down={v !== null && v < 0 && row.key !== 'net_debt'}>
                       {compactAmount(v, d.currency)}{#if row.estimated[i]}<span class="star" title="Recalculé">*</span>{/if}
@@ -180,7 +226,9 @@
             <tbody>
               {#each d.ratios as row (row.key)}
                 <tr>
-                  <th scope="row" class="metric" title={META[row.key]?.help}>{labelOf(row.key, d.profile)}</th>
+                  <th scope="row" class="metric" class:current={row.key === shownKey}>
+                    <button type="button" class="row-link" title="{META[row.key]?.help ?? ''} — Afficher dans le graphique" onclick={() => showInChart(row.key)}>{labelOf(row.key, d.profile)}</button>
+                  </th>
                   {#each row.values as v, i (i)}
                     <td class="tone-{ratioTone(row.key, v, d.leverage[i] ?? null)}">
                       {formatRatio(row.key, v, d.currency)}
@@ -209,7 +257,7 @@
           {#if hasEstimated}
             <p>* Recalculé faute d'être fourni par la source (dette nette : dette brute − loyers − trésorerie ; free cash-flow : flux d'exploitation − investissements).</p>
           {/if}
-          <p>n.s. : non significatif (dénominateur nul ou négatif, ou donnée manquante). Survole un libellé pour sa définition.</p>
+          <p>n.s. : non significatif (dénominateur nul ou négatif, ou donnée manquante). Survole un libellé pour sa définition, clique dessus pour l'afficher dans le graphique.</p>
           <p>{sourceLine}. Définitions standardisées par la source : les montants peuvent différer légèrement de ceux publiés par la société.</p>
         </div>
       </Card>
@@ -266,15 +314,36 @@
   .metric {
     text-align: left;
     font-weight: 500;
-    cursor: help;
   }
-  thead .metric {
-    cursor: default;
+  .row-link {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .row-link:hover {
+    color: var(--color-accent-text);
+  }
+  .current .row-link {
+    color: var(--color-accent-text);
+  }
+  .picker {
+    width: auto;
+    min-width: 240px;
+  }
+  .help {
+    font-size: var(--text-sm);
+    margin-bottom: 36px;
   }
   .sub .metric {
     padding-left: 24px;
-    color: var(--color-text-muted);
     font-weight: 400;
+  }
+  .sub .row-link {
+    color: var(--color-text-muted);
   }
   .sub td {
     color: var(--color-text-muted);

@@ -10,7 +10,8 @@ Les annonces et leur synthèse (suite de la phase 5) viendront compléter cet é
 | Quoi | Où |
 |---|---|
 | Page | `frontend/src/routes/Research.svelte` |
-| Libellés, définitions, formats, chiffres clés (fonctions pures) | `frontend/src/lib/research.ts` (+ `research.test.ts`) |
+| Graphique d'évolution (SVG) | `frontend/src/lib/components/FundamentalsChart.svelte` |
+| Libellés, définitions, formats, chiffres clés, géométrie du graphique (fonctions pures) | `frontend/src/lib/research.ts` (+ `research.test.ts`) |
 | Routes HTTP | `backend/stock_screener/api/research.py` |
 | Cache, rafraîchissement, mise en forme de la réponse | `backend/stock_screener/research/service.py` |
 | Indicateurs dérivés, profils, levier (Python pur) | `backend/stock_screener/domain/fundamentals.py` |
@@ -32,6 +33,15 @@ Les annonces et leur synthèse (suite de la phase 5) viendront compléter cet é
 │ 592,3 M€             annuelle moyenne      18,9 %          EBITDA         74,3 M€        │
 │                      −18,4 % (2022/23 →    Trésorerie nette                              │
 │                      2025/26)                                                            │
+└───────────────────────────────────────────────────────────────────────────┘
+┌ Évolution  en EUR ─────────────────────────────── [Chiffre d'affaires ▾] ┐
+│ Chiffre d'affaires de l'exercice…                                         │
+│   1,1 Md€                                                                 │
+│   ████     977,9 M€   890,9 M€                                            │
+│   ████     ████       ████       592,3 M€                                 │
+│   ████     ████       ████       ████                                     │
+│ ──────────────────────────────────────────── (zéro)                       │
+│  2022/23   2023/24    2024/25    2025/26                                  │
 └───────────────────────────────────────────────────────────────────────────┘
 ┌ Comptes annuels  en EUR ──────────────────────────────────────────────────┐
 │ Poste                    2022/23   2023/24   2024/25   2025/26            │
@@ -59,6 +69,23 @@ Les annonces et leur synthèse (suite de la phase 5) viendront compléter cet é
 - **`n.s.`** : non significatif, quand le dénominateur est nul ou négatif ou qu'il manque une donnée.
 - **`—`** : poste non fourni par la source pour cet exercice.
 - Sans valeur dans l'URL (`#/recherche`), l'écran invite à passer par l'Analyse.
+
+### Graphique d'évolution
+
+- **Une barre par exercice** pour l'indicateur choisi (4 points : des barres se lisent mieux
+  qu'une courbe). Valeur écrite au-dessus de chaque barre ; `n.d.` si elle manque.
+- **Choix de l'indicateur** : la liste en haut à droite (groupes « Comptes » et
+  « Indicateurs », seulement les lignes qui ont au moins une valeur), ou un **clic sur un
+  libellé** des tableaux (la ligne affichée est en bleu). Le choix est gardé en passant
+  d'une valeur à l'autre s'il existe pour la nouvelle ; sinon on revient à la première ligne.
+- **Échelle** : le zéro est toujours dans l'échelle (une barre se lit depuis zéro). Barres
+  négatives sous le zéro, en orange (`--color-down`) ; positives en bleu (`--color-accent`).
+- **Survol d'une colonne** : les autres barres s'estompent, infobulle avec l'exercice, la
+  valeur et, pour un montant, la variation sur un an.
+- Pas d'axe gradué : les valeurs sont écrites sur les barres, et les tableaux en dessous
+  donnent tous les chiffres (vue tableau du graphique).
+- Géométrie calculée par `barLayout` / `barPath` (`research.ts`, testées) ; la variation
+  sur un an de l'infobulle (`yearOnYear`) n'est qu'un affichage, comme pour les cours.
 
 ### États particuliers
 
@@ -280,4 +307,4 @@ Réponse :
   les postes attendus pour LVMH.
 
 `frontend/src/lib/research.test.ts` : formats (montants compacts, %, ×, par action),
-couleurs, libellés par profil, chiffres clés.
+couleurs, libellés par profil, chiffres clés, options et géométrie du graphique.

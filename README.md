@@ -224,7 +224,8 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] Indicateurs dérivés : marge EBITDA, dette nette / EBITDA (code couleur), croissance annuelle
       moyenne du CA, plus marge opérationnelle et nette, FCF / RN, investissements / CA, ROE,
       BPA, dividendes / RN, fonds propres / bilan (voir docs/recherche.md)
-- [ ] Graphique d'évolution par indicateur
+- [x] Graphique d'évolution par indicateur : barres par exercice, choix dans une liste ou par
+      clic sur une ligne des tableaux, infobulle (voir docs/recherche.md)
 - [ ] Annonces : collecte (AMF / info-financiere.fr, communiqués, flux RSS presse), filtres
       (Tout / Résultats / Communiqués / Presse)
 - [ ] Interface `LLMProvider` (synthèse de texte) pour pouvoir changer de modèle sans toucher au reste

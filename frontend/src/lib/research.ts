@@ -216,3 +216,99 @@ export function keyFigures(data: Fundamentals): KpiItem[] {
     money('Free cash-flow', amount('free_cash_flow')),
   ]
 }
+
+// --- Graphique d'évolution d'un indicateur ----------------------------------------------
+
+export interface ChartOption {
+  key: string
+  label: string
+  group: 'amounts' | 'ratios'
+}
+
+/** Lignes proposées dans le graphique : toutes celles qui ont au moins une valeur. */
+export function chartOptions(data: Fundamentals): ChartOption[] {
+  const pick = (group: 'amounts' | 'ratios') =>
+    data[group]
+      .filter((r) => r.values.some((v) => v !== null))
+      .map((r) => ({ key: r.key, label: labelOf(r.key, data.profile), group }))
+  return [...pick('amounts'), ...pick('ratios')]
+}
+
+/** Valeurs d'une ligne (poste ou ratio) ; null si la clé est inconnue. */
+export function rowValues(data: Fundamentals, key: string): (number | null)[] | null {
+  const row = data.amounts.find((r) => r.key === key) ?? data.ratios.find((r) => r.key === key)
+  return row ? row.values : null
+}
+
+/** Mise en forme d'une valeur du graphique, poste ou ratio. */
+export function formatValue(data: Fundamentals, key: string, x: number | null): string {
+  if (data.amounts.some((r) => r.key === key)) return compactAmount(x, data.currency)
+  return formatRatio(key, x, data.currency)
+}
+
+export interface BarGeometry {
+  x: number
+  width: number
+  /** Haut du rectangle et hauteur (toujours ≥ 0) ; null : pas de valeur. */
+  y: number
+  height: number
+  negative: boolean
+  value: number | null
+}
+
+/**
+ * Barres verticales autour d'une ligne de zéro, dans un cadre `width` × `height` dont
+ * `top` et `bottom` sont réservés aux étiquettes. Le zéro est toujours dans l'échelle.
+ */
+export function barLayout(
+  values: (number | null)[],
+  width: number,
+  height: number,
+  { top = 24, bottom = 24, gap = 0.4 }: { top?: number; bottom?: number; gap?: number } = {},
+): { bars: BarGeometry[]; zeroY: number } {
+  const known = values.filter((v): v is number => v !== null)
+  let max = Math.max(0, ...known)
+  let min = Math.min(0, ...known)
+  if (max === min) max = 1
+  // Place pour l'étiquette des barres négatives, sous la barre
+  if (min < 0) min -= (max - min) * 0.08
+  const plot = Math.max(1, height - top - bottom)
+  const scale = (v: number) => top + ((max - v) / (max - min)) * plot
+  const zeroY = scale(0)
+  const slot = width / Math.max(1, values.length)
+  const barWidth = Math.min(72, slot * (1 - gap))
+  const bars = values.map((v, i) => {
+    const x = i * slot + (slot - barWidth) / 2
+    if (v === null) return { x, width: barWidth, y: zeroY, height: 0, negative: false, value: null }
+    const y = scale(v)
+    return {
+      x,
+      width: barWidth,
+      y: Math.min(y, zeroY),
+      height: Math.abs(zeroY - y),
+      negative: v < 0,
+      value: v,
+    }
+  })
+  return { bars, zeroY }
+}
+
+/** Chemin SVG d'une barre arrondie (rayon 4) du côté opposé au zéro. */
+export function barPath(b: BarGeometry, radius = 4): string {
+  const r = Math.min(radius, b.height, b.width / 2)
+  const { x, y, width: w, height: h } = b
+  if (h <= 0) return ''
+  if (b.negative) {
+    // ancrée en haut (zéro), arrondie en bas
+    return `M${x},${y}H${x + w}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x + r}Q${x},${y + h} ${x},${y + h - r}Z`
+  }
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+}
+
+/** Variation sur un an d'un poste (pour l'infobulle) ; null si non calculable. */
+export function yearOnYear(values: (number | null)[], i: number): number | null {
+  const prev = i > 0 ? values[i - 1] : null
+  const cur = values[i]
+  if (prev === null || cur === null || prev <= 0) return null
+  return cur / prev - 1
+}
