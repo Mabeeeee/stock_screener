@@ -29,6 +29,7 @@ from stock_screener.providers.yfinance_fundamentals import YFinanceFundamentals
 from stock_screener.providers.yfinance_prices import YFinanceProvider
 from stock_screener.referential import euronext
 from stock_screener.referential.online import OnlineSearch, YahooSearch
+from stock_screener.research.announcements import NewsSources, default_sources
 
 
 def create_app(
@@ -39,6 +40,7 @@ def create_app(
     price_provider: PriceProvider | None = None,
     refresher: PriceRefresher | None = None,
     fundamentals_provider: FundamentalsProvider | None = None,
+    news_sources: NewsSources | None = None,
     clock: Callable[[], datetime] = utc_now,
 ) -> FastAPI:
     """Construit l'application FastAPI.
@@ -55,6 +57,7 @@ def create_app(
     app.state.price_provider = price_provider or YFinanceProvider()
     app.state.refresher = refresher
     app.state.fundamentals_provider = fundamentals_provider or YFinanceFundamentals()
+    app.state.news_sources = news_sources or default_sources()
     app.state.clock = clock  # heure courante (injectable en test)
     app.state.imports = PreviewStore()  # aperçus d'import en attente de validation
     app.include_router(system.router, prefix="/api")

@@ -10,6 +10,7 @@ from decimal import Decimal
 from sqlmodel import Field, SQLModel
 
 from stock_screener.db.types import DecimalText, EnumText, UTCDateTime, utc_now
+from stock_screener.domain.announcements import Category
 from stock_screener.domain.enums import (
     AccountKind,
     BarInterval,
@@ -193,3 +194,60 @@ class FundamentalValue(SQLModel, table=True):
     metric: str = Field(primary_key=True)
     value: float
     estimated: bool = False
+
+
+class Announcement(SQLModel, table=True):
+    """Annonce d'une valeur (voir migrations/0008_announcements.sql)."""
+
+    __tablename__ = "announcement"
+
+    id: int | None = Field(default=None, primary_key=True)
+    instrument_id: int = Field(foreign_key="instrument.id")
+    source: str  # INFO_FINANCIERE | GOOGLE_NEWS | YAHOO | AMF
+    external_id: str
+    published_at: datetime = Field(sa_type=UTCDateTime)
+    category: Category = Field(sa_type=EnumText(Category))
+    subtype: str | None = None
+    title: str
+    publisher: str | None = None
+    url: str | None = None
+    alt_url: str | None = None
+    language: str | None = None
+    pending: bool = False
+
+
+class InsiderTradeRow(SQLModel, table=True):
+    """Transaction d'une déclaration de dirigeant."""
+
+    __tablename__ = "insider_trade"
+
+    announcement_id: int = Field(foreign_key="announcement.id", primary_key=True)
+    seq: int = Field(primary_key=True)
+    person: str | None = None
+    nature: str
+    trade_date: date | None = None
+    price: float | None = None
+    volume: float | None = None
+    currency: str | None = None
+    instrument: str | None = None
+    plan: bool | None = None
+
+
+class AnnouncementFetch(SQLModel, table=True):
+    __tablename__ = "announcement_fetch"
+
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+    source: str = Field(primary_key=True)
+    fetched_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    attempted_at: datetime = Field(sa_type=UTCDateTime)
+    error: str | None = None
+
+
+class AnnouncementSettings(SQLModel, table=True):
+    __tablename__ = "announcement_settings"
+
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+    press_name: str | None = None  # None : nom déduit de celui de la valeur
+    amf_issuer_id: str | None = None  # « jeton » AMF ; None : pas (encore) trouvé
+    amf_issuer_name: str | None = None
+    amf_checked_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
