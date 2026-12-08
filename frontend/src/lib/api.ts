@@ -518,6 +518,44 @@ export interface Drawing {
 
 export type DrawingIn = Omit<Drawing, 'id'>
 
+// --- Recherche avancée : santé financière (voir docs/recherche.md) ---
+
+export type FundamentalsStatus = 'ok' | 'empty' | 'no_ticker' | 'unavailable'
+export type FundamentalsProfile = 'industrial' | 'financial'
+export type Leverage = 'net_cash' | 'low' | 'moderate' | 'high'
+
+export interface FundamentalsRow {
+  key: string
+  /** Une valeur par exercice (même ordre que `years`) ; null : non fournie ou non calculable. */
+  values: (number | null)[]
+  /** Poste recalculé (dette nette, free cash-flow). */
+  estimated: boolean[]
+}
+
+export interface Fundamentals {
+  instrument_id: number
+  name: string
+  ticker: string | null
+  status: FundamentalsStatus
+  profile: FundamentalsProfile
+  sector: string | null
+  industry: string | null
+  /** Devise des comptes (peut différer de celle de cotation). */
+  currency: string | null
+  source: string | null
+  fetched_at: string | null
+  /** Dernière tentative en échec : le cache est affiché. */
+  error: string | null
+  years: { period_end: string; label: string }[]
+  /** Montants bruts dans la devise des comptes. */
+  amounts: FundamentalsRow[]
+  /** Ratios (fractions : 0.2 = 20 %), sauf `net_debt_to_ebitda` (en fois) et `eps` (devise). */
+  ratios: FundamentalsRow[]
+  leverage: (Leverage | null)[]
+  revenue_cagr: { value: number; years: number; first: string; last: string } | null
+  not_applicable: string[]
+}
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -575,6 +613,10 @@ export const api = {
     post<Drawing>(`/analysis/instruments/${instrumentId}/drawings`, body),
   deleteDrawing: (id: number) => del(`/analysis/drawings/${id}`),
   clearDrawings: (instrumentId: number) => del(`/analysis/instruments/${instrumentId}/drawings`),
+  fundamentals: (instrumentId: number) =>
+    get<Fundamentals>(`/research/instruments/${instrumentId}/fundamentals`),
+  refreshFundamentals: (instrumentId: number) =>
+    post<Fundamentals>(`/research/instruments/${instrumentId}/fundamentals/refresh`),
   analysisSidebar: () => get<Sidebar>('/analysis/sidebar'),
   recordView: (instrumentId: number) =>
     post<void>('/analysis/recent', { instrument_id: instrumentId }),
