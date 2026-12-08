@@ -556,6 +556,63 @@ export interface Fundamentals {
   not_applicable: string[]
 }
 
+// --- Recherche avancée : annonces (voir docs/annonces.md) ---
+
+export type AnnouncementCategory = 'RESULTS' | 'RELEASE' | 'PRESS' | 'SECURITY' | 'INSIDER'
+
+export interface InsiderSummary {
+  person: string | null
+  kind: 'buy' | 'sell' | 'mixed' | 'other'
+  /** Libellés de la déclaration (« Acquisition », « Acquisition d’actions de performance »…). */
+  natures: string[]
+  volume: number | null
+  /** Prix × volume des transactions à prix positif. */
+  amount: number | null
+  average_price: number | null
+  currency: string | null
+  first_date: string | null
+  last_date: string | null
+  instrument: string | null
+}
+
+export interface Announcement {
+  id: number
+  category: AnnouncementCategory
+  published_at: string
+  title: string
+  subtype: string | null
+  publisher: string | null
+  url: string | null
+  /** Version anglaise d'un dépôt réglementé. */
+  alt_url: string | null
+  language: string | null
+  source: string
+  /** Déclaration de dirigeant dont le document n'est pas encore lu. */
+  pending: boolean
+  insider: InsiderSummary | null
+}
+
+export interface NewsSourceStatus {
+  key: string
+  label: string
+  active: boolean
+  fetched_at: string | null
+  error: string | null
+  note: string | null
+}
+
+export interface Announcements {
+  instrument_id: number
+  name: string
+  window_days: number
+  counts: Record<'ALL' | AnnouncementCategory, number>
+  items: Announcement[]
+  sources: NewsSourceStatus[]
+  press_name: string
+  press_name_default: string
+  amf_issuer: string | null
+}
+
 export const api = {
   status: () => get<Status>('/status'),
   pricesStatus: () => get<RefreshState>('/prices/status'),
@@ -617,6 +674,12 @@ export const api = {
     get<Fundamentals>(`/research/instruments/${instrumentId}/fundamentals`),
   refreshFundamentals: (instrumentId: number) =>
     post<Fundamentals>(`/research/instruments/${instrumentId}/fundamentals/refresh`),
+  announcements: (instrumentId: number) =>
+    get<Announcements>(`/research/instruments/${instrumentId}/announcements`),
+  refreshAnnouncements: (instrumentId: number) =>
+    post<Announcements>(`/research/instruments/${instrumentId}/announcements/refresh`),
+  setPressName: (instrumentId: number, name: string | null) =>
+    put<Announcements>(`/research/instruments/${instrumentId}/press-name`, { name }),
   analysisSidebar: () => get<Sidebar>('/analysis/sidebar'),
   recordView: (instrumentId: number) =>
     post<void>('/analysis/recent', { instrument_id: instrumentId }),

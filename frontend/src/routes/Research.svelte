@@ -1,8 +1,10 @@
 <script lang="ts">
   // Recherche avancée d'une valeur (#/recherche/42) : santé financière sur les derniers
-  // exercices annuels (comptes, indicateurs dérivés). Voir docs/recherche.md.
+  // exercices annuels (comptes, indicateurs dérivés), puis annonces (docs/annonces.md).
+  // Voir docs/recherche.md.
   import { api, type Fundamentals } from '../lib/api'
   import { parseInstrumentId } from '../lib/analysis'
+  import AnnouncementsCard from '../lib/components/AnnouncementsCard.svelte'
   import Button from '../lib/components/Button.svelte'
   import Card from '../lib/components/Card.svelte'
   import EmptyState from '../lib/components/EmptyState.svelte'
@@ -262,6 +264,8 @@
         </div>
       </Card>
     {/if}
+
+    <AnnouncementsCard instrumentId={data.instrument_id} />
   </div>
 {/if}
 
