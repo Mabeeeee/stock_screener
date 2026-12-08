@@ -29,6 +29,7 @@ l'aperçu Markdown de VS Code.
 | 5 | `0005_recent_view.sql` | Table `recent_view` : valeurs consultées récemment dans l'Analyse |
 | 6 | `0006_drawing.sql` | Table `drawing` : tracés du graphique de l'Analyse, par valeur |
 | 7 | `0007_fundamentals.sql` | Tables `fundamentals_fetch` et `fundamental_value` : comptes annuels de la Recherche avancée (cache) |
+| 8 | `0008_announcements.sql` | Tables `announcement`, `insider_trade`, `announcement_fetch`, `announcement_settings` : annonces de la Recherche avancée (cache) |
 
 ---
 
@@ -49,6 +50,10 @@ erDiagram
     instrument ||--o{ drawing : "tracés"
     instrument ||--o| fundamentals_fetch : "comptes lus"
     instrument ||--o{ fundamental_value : "postes"
+    instrument ||--o{ announcement : "annonces"
+    announcement ||--o{ insider_trade : "transactions"
+    instrument ||--o{ announcement_fetch : "lectures"
+    instrument ||--o| announcement_settings : "réglages"
     app_meta {
         text key PK "referential.euronext.refreshed_at"
         text value
@@ -154,6 +159,47 @@ erDiagram
         real value
         int estimated "0 | 1"
     }
+    announcement {
+        int id PK
+        int instrument_id FK
+        text source "INFO_FINANCIERE | GOOGLE_NEWS | YAHOO | AMF"
+        text external_id "unique par valeur et source"
+        text published_at "UTC"
+        text category "RESULTS | RELEASE | PRESS | SECURITY | INSIDER"
+        text subtype
+        text title
+        text publisher
+        text url
+        text alt_url "version anglaise"
+        text language
+        int pending "0 | 1"
+    }
+    insider_trade {
+        int announcement_id PK
+        int seq PK
+        text person
+        text nature "Acquisition, Cession..."
+        text trade_date
+        real price
+        real volume
+        text currency
+        text instrument
+        int plan "0 | 1"
+    }
+    announcement_fetch {
+        int instrument_id PK
+        text source PK
+        text fetched_at "UTC"
+        text attempted_at "UTC"
+        text error
+    }
+    announcement_settings {
+        int instrument_id PK
+        text press_name "nom recherché"
+        text amf_issuer_id "jeton AMF"
+        text amf_issuer_name
+        text amf_checked_at "UTC"
+    }
     price_bar {
         int listing_id PK
         text interval PK "5m | 1d (1wk inutilisé)"
@@ -192,6 +238,11 @@ erDiagram
   Recherche avancée (un poste par exercice, montant brut en `REAL` dans la devise des
   comptes ; `estimated = 1` pour un poste recalculé). Relus au plus une fois par semaine ;
   on peut les vider sans rien perdre (voir [recherche.md](recherche.md)).
+- **`announcement`**, **`insider_trade`**, **`announcement_fetch`** : cache des annonces
+  (informations réglementées, presse, déclarations des dirigeants) et de leur dernière
+  lecture par source. On peut les vider : tout est relu à la prochaine ouverture (les PDF
+  de l'AMF par lots de 12). **`announcement_settings`** garde le nom recherché dans la presse
+  quand tu l'as modifié, et la société retrouvée à l'AMF (voir [annonces.md](annonces.md)).
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
 - **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.
@@ -216,6 +267,7 @@ flowchart LR
     AN["Écran Analyse<br/>(analysis/service.py)"] -->|ouverture d'une fiche| RV[(recent_view)]
     AN -->|outils de tracé| DR[(drawing)]
     YF -->|comptes annuels| FV[(fundamentals_fetch / fundamental_value)]
+    NEWS["info-financiere.gouv.fr<br/>Google Actualités, Yahoo<br/>AMF (BDIF)"] -->|annonces| AN2[(announcement / insider_trade)]
     T & X --> CALC{{"domain/positions.py"}}
     CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
 ```
@@ -235,6 +287,7 @@ SQLite n'a ni type décimal ni type date. Tout ce qui doit être exact est stock
 | Énumération | texte + `CHECK` | `'BUY'` | Lisible dans un outil SQL |
 | Cours en cache (`price_bar`) | `REAL` | `175.1` | Donnée de marché, pas comptable |
 | Comptes annuels en cache (`fundamental_value`) | `REAL` | `80807000000.0` | Donnée de source, pas comptable |
+| Prix et volumes des déclarations (`insider_trade`) | `REAL` | `94.4926` | Donnée de source, pas comptable |
 
 Les garde-fous sont dans le code (`db/types.py`) :
 - un montant passé en `float` est **refusé** : il faut utiliser `Decimal` ;

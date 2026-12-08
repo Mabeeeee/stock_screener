@@ -35,14 +35,14 @@ stock_screener/
 │       ├── app.py              # point d'entrée : lance uvicorn (thread) + fenêtre pywebview
 │       ├── api/                # routes FastAPI (portfolio, pockets, instruments, quotes…)
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
-│       ├── providers/          # PriceProvider, FundamentalsProvider (interfaces) + yfinance
+│       ├── providers/          # sources : cours, comptes (yfinance), annonces (AMF, presse…)
 │       ├── prices/             # cache des cours et des taux, synchronisation, rafraîchissement
 │       ├── portfolio/          # portefeuille valorisé : positions, performances, mini-courbes
 │       ├── transactions/       # comptes et journal : saisie manuelle, suppression
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       ├── analysis/           # analyse d'une action : barre latérale, fiche, graphique, tracés
-│       ├── research/           # recherche avancée : santé financière (comptes annuels, cache)
+│       ├── research/           # recherche avancée : santé financière, annonces (caches)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
 ├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
@@ -64,6 +64,7 @@ stock_screener/
 - Poches thématiques (cartes, valeurs suivies, modale) : voir [docs/poches.md](docs/poches.md).
 - Analyse d'une action (barre latérale, fiche, chandeliers, tracés) : voir [docs/analyse.md](docs/analyse.md).
 - Recherche avancée (santé financière, indicateurs, source des comptes) : voir [docs/recherche.md](docs/recherche.md).
+- Annonces (sources, classement, presse, dirigeants, gratuité) : voir [docs/annonces.md](docs/annonces.md).
 
 ### Principes
 
@@ -71,7 +72,9 @@ stock_screener/
   quantités et PRU en sont dérivés.
 - **Aucun appel réseau depuis le frontend** : tout passe par l'API locale (cache, quotas).
 - **Les sources de données sont interchangeables** (`PriceProvider`, `FundamentalsProvider`,
-  futurs `NewsProvider`, `LLMProvider`).
+  `FilingsSource`, `PressSource`, `InsiderSource`, futur `LLMProvider`).
+- **Toutes les sources sont gratuites et sans clé** pour l'instant (Yahoo, info-financiere.gouv.fr,
+  AMF, Google Actualités) : voir les conditions dans [docs/annonces.md](docs/annonces.md).
 - Données yfinance : non officielles, différées d'environ 15 min, susceptibles de casser.
   Le cache SQLite permet de continuer à fonctionner hors ligne.
 
@@ -226,8 +229,12 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
       BPA, dividendes / RN, fonds propres / bilan (voir docs/recherche.md)
 - [x] Graphique d'évolution par indicateur : barres par exercice, choix dans une liste ou par
       clic sur une ligne des tableaux, infobulle (voir docs/recherche.md)
-- [ ] Annonces : collecte (AMF / info-financiere.fr, communiqués, flux RSS presse), filtres
-      (Tout / Résultats / Communiqués / Presse)
+- [x] Annonces sur 6 mois : collecte (info-financiere.gouv.fr par ISIN, presse via Google
+      Actualités et Yahoo filtrée sur les médias pour investisseurs, cache 1 h), doublons
+      français / anglais, filtres Tout / Résultats / Communiqués / Presse / Vie du titre /
+      Dirigeants, nom recherché modifiable par valeur (voir docs/annonces.md)
+- [x] Déclarations des dirigeants (AMF, base BDIF) : achats, ventes, attributions, montant
+      et cours moyen lus dans chaque déclaration (voir docs/annonces.md)
 - [ ] Interface `LLMProvider` (synthèse de texte) pour pouvoir changer de modèle sans toucher au reste
 - [ ] Implémentation **modèle local** pour le développement (ex. Ollama), sans coût d'API
 - [ ] Synthèse des 6 derniers mois des annonces via `LLMProvider`

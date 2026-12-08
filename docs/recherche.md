@@ -5,7 +5,8 @@ avancée**), montre la santé financière de la société sur ses **derniers exe
 les comptes (chiffre d'affaires, EBITDA, résultat net, dette nette, free cash-flow…) et les
 indicateurs qui en découlent (marges, levier, croissance, rentabilité).
 
-Les annonces et leur synthèse (suite de la phase 5) viendront compléter cet écran.
+Sous la santé financière, la carte **Annonces** liste les communiqués, la presse et les
+déclarations des dirigeants des 6 derniers mois : voir [annonces.md](annonces.md).
 
 | Quoi | Où |
 |---|---|
