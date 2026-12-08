@@ -19,7 +19,7 @@ Maquette de référence : [Suivi de portefeuille — design](https://claude.ai/c
 | Backend | Python 3.12+, [FastAPI](https://fastapi.tiangolo.com/) + uvicorn | Toute la logique métier en Python ; la même API servira la future webapp |
 | Données | [Polars](https://pola.rs/) | Calculs de séries (performances, moyennes mobiles, rééchantillonnage hebdo) |
 | Base locale | SQLite via [SQLModel](https://sqlmodel.tiangolo.com/) | Transactions, poches, cache des cours |
-| Source de cours | [yfinance](https://github.com/ranaroussi/yfinance) (derrière une interface `PriceProvider`) | Gratuit pour démarrer, remplaçable par une API payante |
+| Source de cours et de comptes | [yfinance](https://github.com/ranaroussi/yfinance) (derrière les interfaces `PriceProvider` et `FundamentalsProvider`) | Gratuit pour démarrer, remplaçable par une API payante |
 | Frontend | Vite + Svelte + TypeScript | Le design est en HTML/CSS : transposition directe |
 | Graphiques | [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0) | Chandeliers, volume, moyennes mobiles ; plugins pour les tracés |
 | Synthèse de texte (LLM) | Modèle local en dev (ex. Ollama) → API Claude en production | Pas de coût pendant le développement ; derrière une interface `LLMProvider` |
@@ -35,13 +35,14 @@ stock_screener/
 │       ├── app.py              # point d'entrée : lance uvicorn (thread) + fenêtre pywebview
 │       ├── api/                # routes FastAPI (portfolio, pockets, instruments, quotes…)
 │       ├── domain/             # PRU, performances, indicateurs — Python pur, testé
-│       ├── providers/          # PriceProvider (interface) + YFinanceProvider
+│       ├── providers/          # PriceProvider, FundamentalsProvider (interfaces) + yfinance
 │       ├── prices/             # cache des cours et des taux, synchronisation, rafraîchissement
 │       ├── portfolio/          # portefeuille valorisé : positions, performances, mini-courbes
 │       ├── transactions/       # comptes et journal : saisie manuelle, suppression
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       ├── analysis/           # analyse d'une action : barre latérale, fiche, graphique, tracés
+│       ├── research/           # recherche avancée : santé financière (comptes annuels, cache)
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
 ├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
@@ -62,14 +63,15 @@ stock_screener/
 - Vue d'ensemble (KPI, courbe, positions) : voir [docs/vue-ensemble.md](docs/vue-ensemble.md).
 - Poches thématiques (cartes, valeurs suivies, modale) : voir [docs/poches.md](docs/poches.md).
 - Analyse d'une action (barre latérale, fiche, chandeliers, tracés) : voir [docs/analyse.md](docs/analyse.md).
+- Recherche avancée (santé financière, indicateurs, source des comptes) : voir [docs/recherche.md](docs/recherche.md).
 
 ### Principes
 
 - **Le portefeuille est un journal de transactions**, pas une liste de positions figées :
   quantités et PRU en sont dérivés.
 - **Aucun appel réseau depuis le frontend** : tout passe par l'API locale (cache, quotas).
-- **Les sources de données sont interchangeables** (`PriceProvider`, futurs `FundamentalsProvider`,
-  `NewsProvider`, `LLMProvider`).
+- **Les sources de données sont interchangeables** (`PriceProvider`, `FundamentalsProvider`,
+  futurs `NewsProvider`, `LLMProvider`).
 - Données yfinance : non officielles, différées d'environ 15 min, susceptibles de casser.
   Le cache SQLite permet de continuer à fonctionner hors ligne.
 
@@ -216,8 +218,12 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 - [x] Lien vers la recherche avancée
 
 ### Phase 5 — Recherche avancée
-- [ ] Santé financière : CA, EBITDA, résultat net, dette nette, free cash-flow sur plusieurs années
-- [ ] Indicateurs dérivés : marge EBITDA, dette nette / EBITDA, croissance annuelle moyenne du CA
+- [x] Santé financière : CA, EBITDA, résultat net, dette nette, free cash-flow sur les 4 derniers
+      exercices annuels (yfinance, cache 7 jours, bouton Actualiser) ; profil banque / assurance
+      avec « non applicable » (voir docs/recherche.md)
+- [x] Indicateurs dérivés : marge EBITDA, dette nette / EBITDA (code couleur), croissance annuelle
+      moyenne du CA, plus marge opérationnelle et nette, FCF / RN, investissements / CA, ROE,
+      BPA, dividendes / RN, fonds propres / bilan (voir docs/recherche.md)
 - [ ] Graphique d'évolution par indicateur
 - [ ] Annonces : collecte (AMF / info-financiere.fr, communiqués, flux RSS presse), filtres
       (Tout / Résultats / Communiqués / Presse)
@@ -233,7 +239,10 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 
 ### Plus tard
 - [ ] Module **Hype**, à brancher sur les outils maison
-- [ ] Source de données payante si yfinance devient insuffisante (EODHD, FMP…)
+- [ ] Source de données payante si yfinance devient insuffisante (EODHD, FMP…) : notamment
+      **comptes trimestriels / semestriels** et plus de 4 exercices (voir docs/recherche.md)
+- [ ] **Indicateurs propres aux banques et assureurs** : PNB publié, coût du risque, coefficient
+      d'exploitation, ratio CET1 (pour l'instant : « non applicable », voir docs/recherche.md)
 - [ ] Distribution à des proches : compte Apple Developer, signature, notarisation, mises à jour
 - [ ] **Filtre par compte** (PEA / CTO) dans la Vue d'ensemble et les courbes : pour l'instant les
       comptes sont additionnés (voir docs/calculs.md)

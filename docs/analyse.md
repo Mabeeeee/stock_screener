@@ -322,8 +322,8 @@ sequenceDiagram
 Dans les tableaux de la Vue d'ensemble et des Poches, le **nom de la valeur** est un lien vers
 sa fiche (`#/analyse/<id>`), pour les lignes détenues comme pour les valeurs suivies.
 
-Depuis la fiche, **Recherche avancée** ouvre `#/recherche/<id>`. En attendant la phase 5,
-l'écran rappelle le nom de la valeur et propose de revenir à sa fiche.
+Depuis la fiche, **Recherche avancée** ouvre `#/recherche/<id>` : santé financière de la
+valeur, avec un lien de retour vers sa fiche (voir [recherche.md](recherche.md)).
 
 ---
 

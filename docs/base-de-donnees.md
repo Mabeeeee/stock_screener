@@ -28,6 +28,7 @@ l'aperçu Markdown de VS Code.
 | 4 | `0004_trade_date_known.sql` | `trade.date_known` : ouverture saisie sans date |
 | 5 | `0005_recent_view.sql` | Table `recent_view` : valeurs consultées récemment dans l'Analyse |
 | 6 | `0006_drawing.sql` | Table `drawing` : tracés du graphique de l'Analyse, par valeur |
+| 7 | `0007_fundamentals.sql` | Tables `fundamentals_fetch` et `fundamental_value` : comptes annuels de la Recherche avancée (cache) |
 
 ---
 
@@ -46,6 +47,8 @@ erDiagram
     instrument ||--o{ pocket_member : ""
     instrument ||--o| recent_view : "consultée"
     instrument ||--o{ drawing : "tracés"
+    instrument ||--o| fundamentals_fetch : "comptes lus"
+    instrument ||--o{ fundamental_value : "postes"
     app_meta {
         text key PK "referential.euronext.refreshed_at"
         text value
@@ -133,6 +136,24 @@ erDiagram
         int t2
         real p2
     }
+    fundamentals_fetch {
+        int instrument_id PK
+        text ticker
+        text source "yfinance"
+        text currency "devise des comptes"
+        text sector
+        text industry
+        text fetched_at "UTC, dernière lecture réussie"
+        text attempted_at "UTC"
+        text error
+    }
+    fundamental_value {
+        int instrument_id PK
+        text period_end PK "2025-12-31"
+        text metric PK "revenue, ebitda..."
+        real value
+        int estimated "0 | 1"
+    }
     price_bar {
         int listing_id PK
         text interval PK "5m | 1d (1wk inutilisé)"
@@ -167,6 +188,10 @@ erDiagram
 - **`drawing`** : les tracés du graphique de l'Analyse (lignes de tendance, lignes
   horizontales), par valeur. Instants en secondes UTC, prix en devise de cotation ; un
   `CHECK` impose les champs remplis selon le type. Supprimés avec leur valeur.
+- **`fundamentals_fetch`** et **`fundamental_value`** : cache des comptes annuels de la
+  Recherche avancée (un poste par exercice, montant brut en `REAL` dans la devise des
+  comptes ; `estimated = 1` pour un poste recalculé). Relus au plus une fois par semaine ;
+  on peut les vider sans rien perdre (voir [recherche.md](recherche.md)).
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
 - **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.
@@ -190,6 +215,7 @@ flowchart LR
     SAISIE -->|cases « Poches »| P
     AN["Écran Analyse<br/>(analysis/service.py)"] -->|ouverture d'une fiche| RV[(recent_view)]
     AN -->|outils de tracé| DR[(drawing)]
+    YF -->|comptes annuels| FV[(fundamentals_fetch / fundamental_value)]
     T & X --> CALC{{"domain/positions.py"}}
     CALC --> POS["Positions : quantité, PRU,<br/>coût, plus-value réalisée"]
 ```
@@ -208,6 +234,7 @@ SQLite n'a ni type décimal ni type date. Tout ce qui doit être exact est stock
 | Booléen | entier | `0` / `1` | |
 | Énumération | texte + `CHECK` | `'BUY'` | Lisible dans un outil SQL |
 | Cours en cache (`price_bar`) | `REAL` | `175.1` | Donnée de marché, pas comptable |
+| Comptes annuels en cache (`fundamental_value`) | `REAL` | `80807000000.0` | Donnée de source, pas comptable |
 
 Les garde-fous sont dans le code (`db/types.py`) :
 - un montant passé en `float` est **refusé** : il faut utiliser `Decimal` ;

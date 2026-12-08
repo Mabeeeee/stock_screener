@@ -1,0 +1,283 @@
+# Recherche avancée : santé financière
+
+L'écran `#/recherche/<id>`, ouvert depuis la fiche d'une valeur (Analyse › **Recherche
+avancée**), montre la santé financière de la société sur ses **derniers exercices annuels** :
+les comptes (chiffre d'affaires, EBITDA, résultat net, dette nette, free cash-flow…) et les
+indicateurs qui en découlent (marges, levier, croissance, rentabilité).
+
+Les annonces et leur synthèse (suite de la phase 5) viendront compléter cet écran.
+
+| Quoi | Où |
+|---|---|
+| Page | `frontend/src/routes/Research.svelte` |
+| Libellés, définitions, formats, chiffres clés (fonctions pures) | `frontend/src/lib/research.ts` (+ `research.test.ts`) |
+| Routes HTTP | `backend/stock_screener/api/research.py` |
+| Cache, rafraîchissement, mise en forme de la réponse | `backend/stock_screener/research/service.py` |
+| Indicateurs dérivés, profils, levier (Python pur) | `backend/stock_screener/domain/fundamentals.py` |
+| Interface de la source | `backend/stock_screener/providers/fundamentals.py` |
+| Source yfinance (libellés, secours, recalculs) | `backend/stock_screener/providers/yfinance_fundamentals.py` |
+| Tables | `fundamentals_fetch`, `fundamental_value` (migration `0007`, voir [base-de-donnees.md](base-de-donnees.md)) |
+| Tests | `tests/test_research.py` (sans réseau, + un test `network`) |
+
+---
+
+## 1. Mise en page
+
+```text
+┌ Santé financière ─────────────────────────────────────────────────────────┐
+│ [SOI] SOITEC                                                 [Actualiser] │
+│       Santé financière · Retour à la fiche                                │
+│                                                                           │
+│ Chiffre d'affaires   CA : croissance       Marge d'EBITDA  Dette nette /  Free cash-flow │
+│ 592,3 M€             annuelle moyenne      18,9 %          EBITDA         74,3 M€        │
+│                      −18,4 % (2022/23 →    Trésorerie nette                              │
+│                      2025/26)                                                            │
+└───────────────────────────────────────────────────────────────────────────┘
+┌ Comptes annuels  en EUR ──────────────────────────────────────────────────┐
+│ Poste                    2022/23   2023/24   2024/25   2025/26            │
+│ Chiffre d'affaires     1,1 Md€   977,9 M€  890,9 M€  592,3 M€            │
+│ EBITDA                   378,0 M€  349,3 M€  288,5 M€  112,2 M€           │
+│ …                                                                         │
+│ Dette nette             −230,4 M€* …                                       │
+└───────────────────────────────────────────────────────────────────────────┘
+┌ Indicateurs ──────────────────────────────────────────────────────────────┐
+│ Croissance du CA          n.s.     −10,2 %   −8,9 %   −33,5 %             │
+│ Marge d'EBITDA            34,7 %   35,7 %    32,4 %   18,9 %              │
+│ Dette nette / EBITDA      −0,6×    −0,4×     −0,4×    −1,3×   (en vert)   │
+│ …                                                                         │
+│ Notes : croissance moyenne, seuils du levier, non applicable, *, source   │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Colonnes** : du plus ancien au plus récent exercice. Libellé `2025` pour une clôture en
+  décembre, `2025/26` pour un exercice décalé (Soitec clôture fin mars). Une clôture en
+  janvier (Nvidia) est rattachée à l'année précédente.
+- **Montants** compacts dans la **devise des comptes** (`80,8 Md€`, `592,3 M€`), qui peut
+  différer de la devise de cotation. Jamais convertis.
+- **Survol d'un libellé** : sa définition (infobulle, textes dans `research.ts`).
+- **`*`** : poste recalculé faute d'être fourni par la source (voir §3).
+- **`n.s.`** : non significatif, quand le dénominateur est nul ou négatif ou qu'il manque une donnée.
+- **`—`** : poste non fourni par la source pour cet exercice.
+- Sans valeur dans l'URL (`#/recherche`), l'écran invite à passer par l'Analyse.
+
+### États particuliers
+
+| `status` | Cas | Affichage |
+|---|---|---|
+| `ok` | Comptes lus | Chiffres clés, comptes, indicateurs |
+| `empty` | La source n'a rien (ETF, valeur peu suivie) | « Aucun compte publié par la source » |
+| `no_ticker` | Valeur sans cotation de référence | « Pas de ticker pour cette valeur » |
+| `unavailable` | Jamais lus et source injoignable | « Comptes pas encore lus », bouton Actualiser |
+
+Si la dernière lecture a échoué alors qu'un cache existe, le cache est affiché avec un
+avertissement (« Comptes affichés depuis le cache : dernière lecture en échec… »).
+
+---
+
+## 2. La source : yfinance
+
+Gratuite, déjà utilisée pour les cours. On interroge, pour le ticker de la cotation de
+référence (`listing.is_pricing`) :
+`get_income_stmt`, `get_balance_sheet`, `get_cashflow` (annuels) et `info` (devise des
+comptes, secteur, industrie). Environ 1 à 3 secondes par valeur.
+
+**Ce qu'il faut savoir :**
+- **4 exercices utiles** : Yahoo renvoie 5 colonnes, la plus ancienne est vide. La croissance
+  annuelle moyenne porte donc sur 3 ans.
+- **Pas de trimestriel pour les valeurs françaises** (elles publient des semestres, que Yahoo
+  ne fournit pas toujours). On reste sur l'annuel ; plus de profondeur demandera une source
+  payante (FMP, EODHD… voir « Plus tard » dans le README).
+- **Libellés variables** : pour les valeurs françaises, `TotalRevenue` et `EBITDA` manquent ;
+  `OperatingRevenue` et `NormalizedEBITDA` sont là. Chaque poste a une liste de libellés
+  essayés **exercice par exercice** (un libellé peut manquer une seule année : chez LVMH,
+  `CommonStockDividendPaid` manque en 2025, `CashDividendsPaid` prend le relais).
+- **Définitions standardisées par Yahoo** : elles peuvent différer de celles de la société
+  (dette nette hors ou avec loyers, free cash-flow avant remboursement des loyers IFRS 16…).
+  C'est rappelé sous les tableaux.
+- `info` est fragile : s'il échoue, les comptes sont gardés sans secteur (profil industriel).
+
+| Poste (clé) | Libellés Yahoo, par ordre de préférence | Remarque |
+|---|---|---|
+| `revenue` | `TotalRevenue`, `OperatingRevenue` | Banques : revenus totaux Yahoo, plus larges que le PNB publié |
+| `ebitda` | `EBITDA`, `NormalizedEBITDA` | Hors éléments exceptionnels |
+| `ebit` | `EBIT`, `OperatingIncome` | Résultat opérationnel |
+| `net_income` | `NetIncomeCommonStockholders`, `NetIncome` | Part du groupe d'abord |
+| `operating_cash_flow` | `OperatingCashFlow` | |
+| `capex` | `CapitalExpenditure` | Négatif chez Yahoo, gardé **en positif** |
+| `free_cash_flow` | `FreeCashFlow` | Sinon recalculé (§3) |
+| `total_debt` | `TotalDebt` | Loyers compris |
+| `leases` | `CapitalLeaseObligations` | Dettes de loyers IFRS 16 |
+| `cash` | `CashCashEquivalentsAndShortTermInvestments`, `CashAndCashEquivalents` | |
+| `net_debt` | `NetDebt` | Sinon recalculée (§3) |
+| `equity` | `CommonStockEquity`, `StockholdersEquity` | Part du groupe |
+| `total_assets` | `TotalAssets` | |
+| `net_interest_income` | `NetInterestIncome` | Affiché pour les banques et assureurs |
+| `dividends_paid` | `CommonStockDividendPaid`, `CashDividendsPaid` | Gardé **en positif** |
+| `shares` | `OrdinarySharesNumber`, `ShareIssued` | Hors autodétention ; sert au BPA |
+
+Un exercice n'est gardé que s'il a un chiffre d'affaires ou un résultat net.
+
+### Autres sources envisagées
+
+- **ESEF / filings.xbrl.org** : rapports annuels officiels (XBRL), gratuits, depuis 2020.
+  Fiables, mais l'EBITDA n'est pas une rubrique IFRS et chaque société nomme ses postes à sa
+  façon. Piste pour vérifier ou compléter plus tard.
+- **FMP, EODHD** (payants) : 10 ans et plus, trimestriel, données homogènes.
+
+Changer de source = écrire une autre implémentation de `FundamentalsProvider` (une méthode,
+`annual(ticker) -> Statements`) et la passer à `create_app(fundamentals_provider=...)`.
+
+---
+
+## 3. Postes recalculés
+
+Quand la source ne fournit pas le poste pour un exercice, il est recalculé et marqué `*`
+(colonne `estimated` en base) :
+
+| Poste | Calcul | Exemple |
+|---|---|---|
+| Dette nette | dette brute − dettes de loyers − trésorerie | Soitec : 612 − 192 − 563 = −143 M€ (trésorerie nette) |
+| Free cash-flow | flux d'exploitation − investissements | |
+
+La dette nette recalculée suit la définition de Yahoo (hors loyers). Négative = trésorerie
+nette.
+
+---
+
+## 4. Profils : industriel ou financier
+
+Le profil vient de l'industrie Yahoo (`domain/fundamentals.py`, `profile_of`) :
+
+| Industrie | Profil |
+|---|---|
+| `Banks - …` | financier |
+| `Insurance - …` (sauf `Insurance Brokers`) | financier |
+| tout le reste, ou inconnue | industriel |
+
+Pour une banque, la dette est la matière première, et l'EBITDA comme le free cash-flow
+n'ont pas de sens. Ces lignes sont déclarées **non applicables** (listées sous les
+indicateurs) et remplacées par ce qui reste parlant :
+
+| | Industriel | Financier |
+|---|---|---|
+| **Comptes** | CA, EBITDA, résultat opérationnel, résultat net, flux d'exploitation, investissements, free cash-flow, dette nette, dette brute (dont loyers), trésorerie, capitaux propres, dividendes versés | Revenus, marge nette d'intérêts, résultat net, fonds propres, total de bilan, dividendes versés |
+| **Indicateurs** | croissance du CA, marge d'EBITDA, marge opérationnelle, marge nette, dette nette / EBITDA, FCF / RN, investissements / CA, ROE, BPA, dividendes / RN | croissance des revenus, marge nette, ROE, fonds propres / total de bilan, BPA, dividendes / RN |
+| **Chiffres clés** | CA, croissance moyenne, marge d'EBITDA, dette nette / EBITDA, free cash-flow | revenus, croissance moyenne, résultat net, ROE, fonds propres / bilan |
+| **Non applicable** | — | EBITDA, dette nette, free cash-flow, marge d'EBITDA, dette nette / EBITDA, FCF / RN, investissements / CA |
+
+**Plus tard** : des indicateurs propres aux banques (PNB publié, coût du risque, coefficient
+d'exploitation, ratio CET1). Yahoo ne fournit pas les ratios réglementaires.
+
+---
+
+## 5. Indicateurs dérivés
+
+Calculés par le backend (`domain/fundamentals.py`), un par exercice. Le navigateur ne fait
+que les mettre en forme.
+
+| Indicateur | Calcul | Non significatif si |
+|---|---|---|
+| Croissance du CA | CA N / CA N−1 − 1 | 1er exercice, exercices non consécutifs, CA N−1 ≤ 0 |
+| Marge d'EBITDA | EBITDA / CA | CA ≤ 0 |
+| Marge opérationnelle | résultat opérationnel / CA | CA ≤ 0 |
+| Marge nette | résultat net / CA | CA ≤ 0 |
+| Dette nette / EBITDA | dette nette / EBITDA | EBITDA ≤ 0 (négatif gardé : trésorerie nette) |
+| FCF / résultat net | free cash-flow / résultat net | RN ≤ 0 |
+| Investissements / CA | investissements / CA | CA ≤ 0 |
+| ROE | résultat net / capitaux propres | capitaux propres ≤ 0 |
+| Fonds propres / total de bilan | capitaux propres / total des actifs | total ≤ 0 |
+| BPA | résultat net / nombre d'actions | nombre d'actions ≤ 0 (BPA négatif gardé) |
+| Dividendes / RN | dividendes versés dans l'exercice / RN de l'exercice | RN ≤ 0 |
+
+**Croissance annuelle moyenne du CA** (chiffres clés et notes) :
+`(CA final / CA initial)^(1/n) − 1`, entre le premier et le dernier exercice ayant un CA,
+`n` = nombre d'années entre les deux clôtures (3 pour 4 exercices). Non significative s'il
+y a moins de 2 exercices, ou si le CA initial est ≤ 0.
+
+**Dividendes / RN** est une approximation du taux de distribution : les dividendes payés
+dans l'exercice sont souvent ceux de l'exercice précédent (acompte compris chez certaines
+sociétés).
+
+### Code couleur
+
+| Indicateur | Vert | Neutre | Orange |
+|---|---|---|---|
+| Dette nette / EBITDA | trésorerie nette ou < 2× (« confortable ») | 2 à 3,5× (« à surveiller ») | > 3,5× (« tendu ») |
+| Croissance | ≥ 0 | | < 0 |
+| Marges, ROE, BPA… | | ≥ 0 | < 0 |
+| Montants | | | négatifs (sauf la dette nette, dont le signe se lit avec le levier) |
+
+Seuils dans `domain/fundamentals.py` (`LEVERAGE_LOW`, `LEVERAGE_HIGH`).
+
+---
+
+## 6. Cache et rafraîchissement
+
+Les comptes ne changent que deux fois par an : pas de lien avec le rafraîchissement des
+cours toutes les 5 minutes.
+
+```mermaid
+flowchart TD
+    O[Ouverture de l'écran] --> T{Ticker ?}
+    T -->|non| NT[status no_ticker]
+    T -->|oui| A{Lecture réussie<br/>il y a moins de 7 jours ?}
+    A -->|oui| C[Comptes en cache]
+    A -->|non| R{Dernière tentative<br/>il y a moins de 15 min ?}
+    R -->|oui| C
+    R -->|non| Y[Lecture Yahoo]
+    Y -->|succès| W[Remplace les comptes en cache] --> C
+    Y -->|échec| E[Note l'erreur, garde le cache] --> C
+    B[Bouton Actualiser] --> Y
+```
+
+- `MAX_AGE` = 7 jours, `RETRY_AFTER` = 15 minutes (`research/service.py`) : hors ligne, on
+  n'interroge pas Yahoo à chaque ouverture.
+- Si la cotation de référence change de ticker, le cache est relu.
+- Une lecture réussie **remplace** tous les postes de la valeur (un exercice disparu de la
+  source disparaît aussi du cache).
+- La lecture se fait pendant la requête (FastAPI l'exécute dans un thread) : la première
+  ouverture d'une valeur prend 1 à 3 secondes.
+
+---
+
+## 7. API
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| `GET` | `/api/research/instruments/{id}/fundamentals` | Santé financière ; relit la source si le cache a plus de 7 jours. 404 si la valeur est inconnue |
+| `POST` | `/api/research/instruments/{id}/fundamentals/refresh` | Relit la source tout de suite (bouton Actualiser). Même réponse |
+
+Réponse :
+
+| Champ | Contenu |
+|---|---|
+| `instrument_id`, `name`, `ticker` | Identité |
+| `status` | `ok`, `empty`, `no_ticker`, `unavailable` (§1) |
+| `profile` | `industrial` ou `financial` (§4) |
+| `sector`, `industry` | Selon la source |
+| `currency` | Devise des comptes |
+| `source`, `fetched_at` | Source et instant (UTC) de la dernière lecture réussie |
+| `error` | Message de la dernière tentative en échec, sinon `null` |
+| `years` | `[{period_end: "2025-12-31", label: "2025"}]`, du plus ancien au plus récent |
+| `amounts` | `[{key, values, estimated}]` : postes du profil, dans l'ordre d'affichage ; `values[i]` pour `years[i]`, `null` si absent |
+| `ratios` | `[{key, values, estimated}]` : ratios en fraction (`0.2` = 20 %), sauf `net_debt_to_ebitda` (en fois) et `eps` (devise des comptes) ; `null` = non significatif |
+| `leverage` | Par exercice : `net_cash`, `low`, `moderate`, `high` ou `null` (financières, données manquantes) |
+| `revenue_cagr` | `{value, years, first, last}` (libellés d'exercice) ou `null` |
+| `not_applicable` | Clés non applicables au profil |
+
+---
+
+## 8. Tests
+
+`tests/test_research.py` :
+- lecture de tableaux yfinance construits à la main : libellés de secours par exercice,
+  colonne vide écartée, sorties de trésorerie en positif, postes recalculés ;
+- indicateurs, cas limites (CA nul, pertes, exercices non consécutifs), croissance moyenne,
+  levier, profils, libellés d'exercice ;
+- cache : relecture après 7 jours, échec qui garde le cache, attente de 15 min, actualisation
+  forcée, changement de ticker, banque ;
+- routes ; et un test `network` (`make test-network`) qui vérifie que Yahoo renvoie encore
+  les postes attendus pour LVMH.
+
+`frontend/src/lib/research.test.ts` : formats (montants compacts, %, ×, par action),
+couleurs, libellés par profil, chiffres clés.
