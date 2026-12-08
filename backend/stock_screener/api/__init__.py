@@ -16,13 +16,16 @@ from stock_screener.api import (
     pockets,
     portfolio,
     prices,
+    research,
     system,
     transactions,
 )
 from stock_screener.db.types import utc_now
 from stock_screener.importers.service import PreviewStore
 from stock_screener.prices.refresher import PriceRefresher
+from stock_screener.providers.fundamentals import FundamentalsProvider
 from stock_screener.providers.prices import PriceProvider
+from stock_screener.providers.yfinance_fundamentals import YFinanceFundamentals
 from stock_screener.providers.yfinance_prices import YFinanceProvider
 from stock_screener.referential import euronext
 from stock_screener.referential.online import OnlineSearch, YahooSearch
@@ -35,6 +38,7 @@ def create_app(
     fetch_euronext: Callable[[], str] = euronext.download,
     price_provider: PriceProvider | None = None,
     refresher: PriceRefresher | None = None,
+    fundamentals_provider: FundamentalsProvider | None = None,
     clock: Callable[[], datetime] = utc_now,
 ) -> FastAPI:
     """Construit l'application FastAPI.
@@ -50,6 +54,7 @@ def create_app(
     app.state.fetch_euronext = fetch_euronext
     app.state.price_provider = price_provider or YFinanceProvider()
     app.state.refresher = refresher
+    app.state.fundamentals_provider = fundamentals_provider or YFinanceFundamentals()
     app.state.clock = clock  # heure courante (injectable en test)
     app.state.imports = PreviewStore()  # aperçus d'import en attente de validation
     app.include_router(system.router, prefix="/api")
@@ -60,6 +65,7 @@ def create_app(
     app.include_router(imports.router, prefix="/api")
     app.include_router(pockets.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
+    app.include_router(research.router, prefix="/api")
 
     if static_dir is not None and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")

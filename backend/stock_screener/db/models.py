@@ -165,3 +165,31 @@ class AppMeta(SQLModel, table=True):
 
     key: str = Field(primary_key=True)
     value: str
+
+
+class FundamentalsFetch(SQLModel, table=True):
+    """Dernière lecture des comptes annuels d'une valeur (voir migrations/0007_fundamentals.sql)."""
+
+    __tablename__ = "fundamentals_fetch"
+
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+    ticker: str
+    source: str
+    currency: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    fetched_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    attempted_at: datetime = Field(sa_type=UTCDateTime)
+    error: str | None = None
+
+
+class FundamentalValue(SQLModel, table=True):
+    """Un poste d'un exercice (montant brut, devise des comptes)."""
+
+    __tablename__ = "fundamental_value"
+
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+    period_end: date = Field(primary_key=True)
+    metric: str = Field(primary_key=True)
+    value: float
+    estimated: bool = False
