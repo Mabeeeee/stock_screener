@@ -41,7 +41,9 @@ _SECURITY_SUBTYPES = {
 _RESULTS_WORDS = re.compile(
     r"\b(resultats?|results?|chiffre d affaires|revenues?|sales|ventes du|"
     r"trimestr\w*|quarter\w*|semestr\w*|half year|full year|annual results|"
-    r"activite du|ebitda|guidance)\b"
+    r"activite du|ebitda|guidance|"
+    # période abrégée suivie de l'année : « S1 2026 », « 9M 2026 », « T3 2026 », « Q3 2026 »
+    r"(s|h)[12] (19|20)\d\d|9m (19|20)\d\d|(t|q)[1-4] (19|20)\d\d)\b"
 )
 _NOT_RESULTS = re.compile(r"\b(assemblee generale|general meeting|mise a disposition)\b")
 # Communiqué qui relève de la vie du titre, quel que soit son sous-type

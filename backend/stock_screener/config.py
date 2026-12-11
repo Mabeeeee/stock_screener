@@ -1,5 +1,6 @@
 """Chemins et réglages de l'application."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -38,3 +39,11 @@ def data_dir() -> Path:
 def database_path() -> Path:
     """Base SQLite de l'utilisateur."""
     return data_dir() / "stock_screener.sqlite"
+
+
+# --- Analyse IA (voir docs/ia.md) ------------------------------------------------------
+# Modèle local servi par Ollama ; modifiables par variables d'environnement.
+OLLAMA_HOST = os.environ.get("STOCK_SCREENER_OLLAMA_HOST", "http://localhost:11434")
+LLM_MODEL = os.environ.get("STOCK_SCREENER_LLM_MODEL", "qwen3:30b")
+LLM_CONTEXT = int(os.environ.get("STOCK_SCREENER_LLM_CONTEXT", "32768"))  # tokens
+LLM_TEMPERATURE = float(os.environ.get("STOCK_SCREENER_LLM_TEMPERATURE", "0.2"))

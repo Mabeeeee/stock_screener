@@ -20,7 +20,15 @@ from sqlalchemy import delete, func
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, col, select
 
-from stock_screener.db.models import FxBar, Listing, PocketMember, PriceBar, RecentView, Trade
+from stock_screener.db.models import (
+    FundamentalsFetch,
+    FxBar,
+    Listing,
+    PocketMember,
+    PriceBar,
+    RecentView,
+    Trade,
+)
 from stock_screener.db.types import utc_now
 from stock_screener.domain.bars import Bar, weekly_from_daily
 from stock_screener.domain.currency import BASE_CURRENCY, fx_ticker, major_currency
@@ -196,7 +204,11 @@ def sync_listings(
     ]
     fx_start = min([s.full_start for s in series], default=now - DAILY_DEPTH)
     currencies = sorted(
-        {major_currency(listing.currency)[0] for listing in listings} - {BASE_CURRENCY}
+        (
+            {major_currency(listing.currency)[0] for listing in listings}
+            | _accounts_currencies(session, {listing.instrument_id for listing in listings})
+        )
+        - {BASE_CURRENCY}
     )
     series += [_Series(fx_ticker(c), _FxStore(c), fx_start, is_fx=True) for c in currencies]
 
@@ -205,6 +217,17 @@ def sync_listings(
     report.purged = _purge_intraday(session, now)
     session.commit()
     return report
+
+
+def _accounts_currencies(session: Session, instrument_ids: set[int]) -> set[str]:
+    """Devises des comptes (Recherche avancée) : leur taux sert à la valorisation quand elles
+    diffèrent de la devise de cotation (comptes en USD d'une valeur cotée en euros…)."""
+    rows = session.exec(
+        select(FundamentalsFetch.currency)
+        .where(col(FundamentalsFetch.instrument_id).in_(instrument_ids))
+        .distinct()
+    ).all()
+    return {major_currency(c)[0] for c in rows if c}
 
 
 def _sync_daily(session, provider, series: list[_Series], report: SyncReport) -> None:

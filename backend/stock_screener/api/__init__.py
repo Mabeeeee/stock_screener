@@ -24,6 +24,9 @@ from stock_screener.db.types import utc_now
 from stock_screener.importers.service import PreviewStore
 from stock_screener.prices.refresher import PriceRefresher
 from stock_screener.providers.fundamentals import FundamentalsProvider
+from stock_screener.providers.llm import LLMProvider
+from stock_screener.providers.news import HttpGet, http_get
+from stock_screener.providers.ollama import Ollama
 from stock_screener.providers.prices import PriceProvider
 from stock_screener.providers.yfinance_fundamentals import YFinanceFundamentals
 from stock_screener.providers.yfinance_prices import YFinanceProvider
@@ -41,6 +44,8 @@ def create_app(
     refresher: PriceRefresher | None = None,
     fundamentals_provider: FundamentalsProvider | None = None,
     news_sources: NewsSources | None = None,
+    llm_provider: LLMProvider | None = None,
+    document_get: HttpGet = http_get,
     clock: Callable[[], datetime] = utc_now,
 ) -> FastAPI:
     """Construit l'application FastAPI.
@@ -58,6 +63,8 @@ def create_app(
     app.state.refresher = refresher
     app.state.fundamentals_provider = fundamentals_provider or YFinanceFundamentals()
     app.state.news_sources = news_sources or default_sources()
+    app.state.llm_provider = llm_provider or Ollama()  # analyse IA (docs/ia.md)
+    app.state.document_get = document_get  # PDF des publications de résultats
     app.state.clock = clock  # heure courante (injectable en test)
     app.state.imports = PreviewStore()  # aperçus d'import en attente de validation
     app.include_router(system.router, prefix="/api")

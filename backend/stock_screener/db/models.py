@@ -251,3 +251,28 @@ class AnnouncementSettings(SQLModel, table=True):
     amf_issuer_id: str | None = None  # « jeton » AMF ; None : pas (encore) trouvé
     amf_issuer_name: str | None = None
     amf_checked_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
+
+class DocumentText(SQLModel, table=True):
+    """Texte extrait d'un document, par URL (voir migrations/0009_ai.sql)."""
+
+    __tablename__ = "document_text"
+
+    url: str = Field(primary_key=True)
+    fetched_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    attempted_at: datetime = Field(sa_type=UTCDateTime)
+    pages: int | None = None  # pages lues
+    text: str | None = None
+    error: str | None = None
+
+
+class AiSummary(SQLModel, table=True):
+    """Dernière synthèse IA d'une valeur."""
+
+    __tablename__ = "ai_summary"
+
+    instrument_id: int = Field(foreign_key="instrument.id", primary_key=True)
+    dossier_hash: str
+    model: str
+    created_at: datetime = Field(sa_type=UTCDateTime)
+    content: str
