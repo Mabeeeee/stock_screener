@@ -5,8 +5,14 @@ avancée**), montre la santé financière de la société sur ses **derniers exe
 les comptes (chiffre d'affaires, EBITDA, résultat net, dette nette, free cash-flow…) et les
 indicateurs qui en découlent (marges, levier, croissance, rentabilité).
 
+La carte **Valorisation** donne capitalisation, valeur d'entreprise, PER, VE/EBITDA,
+rendements et cours / actif net, à chaque clôture d'exercice et au dernier cours (§5 bis).
+
 Sous la santé financière, la carte **Annonces** liste les communiqués, la presse et les
 déclarations des dirigeants des 6 derniers mois : voir [annonces.md](annonces.md).
+
+Le bouton **Analyse IA** ouvre à droite un panneau où un modèle de langage commente la valeur
+à partir de toutes ces données : voir [ia.md](ia.md).
 
 | Quoi | Où |
 |---|---|
@@ -16,10 +22,11 @@ déclarations des dirigeants des 6 derniers mois : voir [annonces.md](annonces.m
 | Routes HTTP | `backend/stock_screener/api/research.py` |
 | Cache, rafraîchissement, mise en forme de la réponse | `backend/stock_screener/research/service.py` |
 | Indicateurs dérivés, profils, levier (Python pur) | `backend/stock_screener/domain/fundamentals.py` |
+| Valorisation : multiples, divisions d'actions, conversion de devise (Python pur) | `backend/stock_screener/domain/multiples.py` |
 | Interface de la source | `backend/stock_screener/providers/fundamentals.py` |
 | Source yfinance (libellés, secours, recalculs) | `backend/stock_screener/providers/yfinance_fundamentals.py` |
 | Tables | `fundamentals_fetch`, `fundamental_value` (migration `0007`, voir [base-de-donnees.md](base-de-donnees.md)) |
-| Tests | `tests/test_research.py` (sans réseau, + un test `network`) |
+| Tests | `tests/test_research.py` (sans réseau, + un test `network`), `tests/test_multiples.py` |
 
 ---
 
@@ -58,7 +65,19 @@ déclarations des dirigeants des 6 derniers mois : voir [annonces.md](annonces.m
 │ …                                                                         │
 │ Notes : croissance moyenne, seuils du levier, non applicable, *, source   │
 └───────────────────────────────────────────────────────────────────────────┘
+┌ Valorisation  en EUR ─────────────────────────────────────────────────────┐
+│ Au cours de clôture…   2022      2023      2024      2025    │ Actuel     │
+│ Capitalisation        52,6 Md€  64,9 Md€  56,1 Md€  66,7 Md€ │ 65,7 Md€   │
+│ PER                   12,3×     13,8×     11,5×     13,6×    │ 13,4×      │
+│ VE / EBITDA            6,7×      6,6×      5,9×      6,3×    │  6,2×      │
+│ Rendement FCF         11,2 %    11,1 %    13,7 %    12,0 %   │ 12,2 %     │
+│ …                                                                         │
+│ Notes : cours utilisé pour « Actuel », règle des exercices, divisions     │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
+
+- **Chiffres clés** : un sixième, le **PER au dernier cours** (le **cours / actif net** pour
+  une banque ou un assureur).
 
 - **Colonnes** : du plus ancien au plus récent exercice. Libellé `2025` pour une clôture en
   décembre, `2025/26` pour un exercice décalé (Soitec clôture fin mars). Une clôture en
@@ -75,8 +94,8 @@ déclarations des dirigeants des 6 derniers mois : voir [annonces.md](annonces.m
 
 - **Une barre par exercice** pour l'indicateur choisi (4 points : des barres se lisent mieux
   qu'une courbe). Valeur écrite au-dessus de chaque barre ; `n.d.` si elle manque.
-- **Choix de l'indicateur** : la liste en haut à droite (groupes « Comptes » et
-  « Indicateurs », seulement les lignes qui ont au moins une valeur), ou un **clic sur un
+- **Choix de l'indicateur** : la liste en haut à droite (groupes « Comptes »,
+  « Indicateurs » et « Valorisation », seulement les lignes qui ont au moins une valeur), ou un **clic sur un
   libellé** des tableaux (la ligne affichée est en bleu). Le choix est gardé en passant
   d'une valeur à l'autre s'il existe pour la nouvelle ; sinon on revient à la première ligne.
 - **Échelle** : le zéro est toujours dans l'échelle (une barre se lit depuis zéro). Barres
@@ -85,6 +104,7 @@ déclarations des dirigeants des 6 derniers mois : voir [annonces.md](annonces.m
   valeur et, pour un montant, la variation sur un an.
 - Pas d'axe gradué : les valeurs sont écrites sur les barres, et les tableaux en dessous
   donnent tous les chiffres (vue tableau du graphique).
+- Pour une ligne de **valorisation**, une barre de plus : « Actuel » (au dernier cours).
 - Géométrie calculée par `barLayout` / `barPath` (`research.ts`, testées) ; la variation
   sur un an de l'infobulle (`yearOnYear`) n'est qu'un affichage, comme pour les cours.
 
@@ -239,6 +259,45 @@ Seuils dans `domain/fundamentals.py` (`LEVERAGE_LOW`, `LEVERAGE_HIGH`).
 
 ---
 
+## 5 bis. Valorisation
+
+Calculée par le backend (`domain/multiples.py`), dans la **devise des comptes** :
+
+| Ligne | Calcul | Profil | n.s. si |
+|---|---|---|---|
+| Capitalisation (montant) | cours × nombre d'actions | tous | pas de cours ou d'actions |
+| Valeur d'entreprise (montant) | capitalisation + dette nette | industriel | dette nette manquante |
+| PER | capitalisation / résultat net (= cours / BPA) | tous | RN ≤ 0 |
+| VE / EBITDA | valeur d'entreprise / EBITDA | industriel | EBITDA ≤ 0 ou VE ≤ 0 |
+| Rendement FCF | free cash-flow / capitalisation | industriel | — (négatif gardé) |
+| Cours / actif net | capitalisation / capitaux propres | tous | capitaux propres ≤ 0 |
+| Rendement du dividende | dividendes versés dans l'exercice / capitalisation | tous | — |
+
+Pour une banque ou un assureur, valeur d'entreprise, VE/EBITDA et rendement FCF sont
+**non applicables** (comme l'EBITDA et le free cash-flow).
+
+**Quel cours ?**
+- **Par exercice** : la dernière clôture de Bourse à la date de clôture des comptes (au plus
+  10 jours avant, sinon `n.s.`). L'historique quotidien en cache couvre 5 ans : les 4
+  exercices sont couverts si la valeur est suivie (consultée, détenue ou dans une poche).
+- **Actuel** : le dernier cours (comme la fiche), avec les comptes et le nombre d'actions du
+  **dernier exercice publié** (approximation : rachats ou émissions depuis la clôture ignorés).
+
+**Divisions d'actions** : Yahoo ajuste les cours passés après une division, pas le nombre
+d'actions des comptes. Si le rapport entre le nombre d'actions d'un exercice et celui du
+dernier exercice est proche d'un entier ≥ 2 (ou de son inverse), à 5 % près, c'est lu comme
+une division et le nombre d'actions du dernier exercice est utilisé. Une augmentation de
+capital ordinaire (+30 %) n'est pas touchée.
+
+**Devises** : le cours (devise de cotation, `GBp` ramené en livres) est converti dans la
+devise des comptes en passant par l'euro, avec les taux `fx_bar` (« unités pour 1 € ») du jour
+de la clôture (ou du dernier jour connu, au plus 15 jours, pour « Actuel »). Exemple : une
+valeur cotée en euros dont les comptes sont en dollars. Sans taux en cache, la valorisation
+est `n.s.` avec une note ; la synchronisation des cours ajoute ensuite le taux de la devise
+des comptes (`prices/service.py`, `_accounts_currencies`).
+
+---
+
 ## 6. Cache et rafraîchissement
 
 Les comptes ne changent que deux fois par an : pas de lien avec le rafraîchissement des
@@ -291,7 +350,10 @@ Réponse :
 | `ratios` | `[{key, values, estimated}]` : ratios en fraction (`0.2` = 20 %), sauf `net_debt_to_ebitda` (en fois) et `eps` (devise des comptes) ; `null` = non significatif |
 | `leverage` | Par exercice : `net_cash`, `low`, `moderate`, `high` ou `null` (financières, données manquantes) |
 | `revenue_cagr` | `{value, years, first, last}` (libellés d'exercice) ou `null` |
-| `not_applicable` | Clés non applicables au profil |
+| `not_applicable` | Clés non applicables au profil (comptes, indicateurs et valorisation) |
+| `valuation` | `[{key, values, estimated}]` : lignes de valorisation du profil, une valeur par exercice ; montants en devise des comptes, multiples en fois, rendements en fraction |
+| `valuation_current` | `{key: valeur}` : mêmes lignes au dernier cours |
+| `market` | `{price, price_currency, as_of, converted, note}` : cours utilisé pour « Actuel » (`converted` : converti dans la devise des comptes ; `note` : pourquoi la valorisation est impossible), ou `null` sans cours |
 
 ---
 
@@ -307,5 +369,10 @@ Réponse :
 - routes ; et un test `network` (`make test-network`) qui vérifie que Yahoo renvoie encore
   les postes attendus pour LVMH.
 
+`tests/test_multiples.py` : cours à une date, multiples par exercice et actuels, cas non
+significatifs, divisions d'actions, conversions de devise, service (avec et sans taux de
+change, banque, sans cours), synchronisation du taux de la devise des comptes.
+
 `frontend/src/lib/research.test.ts` : formats (montants compacts, %, ×, par action),
-couleurs, libellés par profil, chiffres clés, options et géométrie du graphique.
+couleurs, libellés par profil, chiffres clés, options et géométrie du graphique, barre
+« Actuel » de la valorisation.

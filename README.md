@@ -22,7 +22,7 @@ Maquette de référence : [Suivi de portefeuille — design](https://claude.ai/c
 | Source de cours et de comptes | [yfinance](https://github.com/ranaroussi/yfinance) (derrière les interfaces `PriceProvider` et `FundamentalsProvider`) | Gratuit pour démarrer, remplaçable par une API payante |
 | Frontend | Vite + Svelte + TypeScript | Le design est en HTML/CSS : transposition directe |
 | Graphiques | [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0) | Chandeliers, volume, moyennes mobiles ; plugins pour les tracés |
-| Synthèse de texte (LLM) | Modèle local en dev (ex. Ollama) → API Claude en production | Pas de coût pendant le développement ; derrière une interface `LLMProvider` |
+| Analyse IA (LLM) | Modèle local en dev (Ollama, `qwen3:30b`) → API Claude en production | Pas de coût pendant le développement ; derrière une interface `LLMProvider` |
 | Outillage | `uv`, `ruff`, `pytest`, `npm` | |
 | Packaging | PyInstaller → `.app` | |
 
@@ -42,7 +42,7 @@ stock_screener/
 │       ├── importers/          # import des avis PDF Fortuneo (opérations, TTF)
 │       ├── referential/        # liste Euronext, recherche locale et en ligne (Yahoo)
 │       ├── analysis/           # analyse d'une action : barre latérale, fiche, graphique, tracés
-│       ├── research/           # recherche avancée : santé financière, annonces (caches)
+│       ├── research/           # recherche avancée : santé financière, annonces, analyse IA
 │       └── db/                 # modèles SQLModel, migrations SQL, cache
 ├── docs/                       # documentation technique (base, référentiel…)
 ├── frontend/                   # Vite + Svelte + TS (build → servi par FastAPI)
@@ -65,6 +65,7 @@ stock_screener/
 - Analyse d'une action (barre latérale, fiche, chandeliers, tracés) : voir [docs/analyse.md](docs/analyse.md).
 - Recherche avancée (santé financière, indicateurs, source des comptes) : voir [docs/recherche.md](docs/recherche.md).
 - Annonces (sources, classement, presse, dirigeants, gratuité) : voir [docs/annonces.md](docs/annonces.md).
+- Analyse IA (dossier, consignes, modèle local Ollama, panneau) : voir [docs/ia.md](docs/ia.md).
 
 ### Principes
 
@@ -72,7 +73,7 @@ stock_screener/
   quantités et PRU en sont dérivés.
 - **Aucun appel réseau depuis le frontend** : tout passe par l'API locale (cache, quotas).
 - **Les sources de données sont interchangeables** (`PriceProvider`, `FundamentalsProvider`,
-  `FilingsSource`, `PressSource`, `InsiderSource`, futur `LLMProvider`).
+  `FilingsSource`, `PressSource`, `InsiderSource`, `LLMProvider`).
 - **Toutes les sources sont gratuites et sans clé** pour l'instant (Yahoo, info-financiere.gouv.fr,
   AMF, Google Actualités) : voir les conditions dans [docs/annonces.md](docs/annonces.md).
 - Données yfinance : non officielles, différées d'environ 15 min, susceptibles de casser.
@@ -235,9 +236,15 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
       Dirigeants, nom recherché modifiable par valeur (voir docs/annonces.md)
 - [x] Déclarations des dirigeants (AMF, base BDIF) : achats, ventes, attributions, montant
       et cours moyen lus dans chaque déclaration (voir docs/annonces.md)
-- [ ] Interface `LLMProvider` (synthèse de texte) pour pouvoir changer de modèle sans toucher au reste
-- [ ] Implémentation **modèle local** pour le développement (ex. Ollama), sans coût d'API
-- [ ] Synthèse des 6 derniers mois des annonces via `LLMProvider`
+- [x] Valorisation : capitalisation, valeur d'entreprise, PER, VE/EBITDA, rendements FCF et
+      dividende, cours / actif net, à chaque clôture d'exercice et au dernier cours (voir
+      docs/recherche.md)
+- [x] Annonces : 10 par page, pages suivantes et précédentes
+- [x] Interface `LLMProvider` (synthèse de texte) pour pouvoir changer de modèle sans toucher au reste
+- [x] Implémentation **modèle local** pour le développement (Ollama, `qwen3:30b`), sans coût d'API
+- [x] Analyse IA dans un panneau à droite : synthèse enregistrée et questions, à partir d'un
+      dossier (comptes, valorisation, cours, titres des annonces, texte des publications de
+      résultats), avertissement permanent « pas un conseil » (voir docs/ia.md)
 - [ ] Bascule sur l'**API Claude** quand l'app sera mûre (clé API, suivi des coûts, cache des synthèses)
 
 ### Phase 6 — Packaging personnel
@@ -263,7 +270,8 @@ nom et adresse sont ignorés, les PDF ne quittent pas la machine. Les tests util
 
 ## Développement
 
-Prérequis : [Homebrew](https://brew.sh), puis `brew install uv node`.
+Prérequis : [Homebrew](https://brew.sh), puis `brew install uv node`. Pour l'analyse IA :
+[Ollama](https://ollama.com) puis `ollama pull qwen3:30b` (18 Go, voir [docs/ia.md](docs/ia.md)).
 
 ```bash
 make install   # dépendances Python (uv) et frontend (npm)

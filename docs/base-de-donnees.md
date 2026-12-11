@@ -30,6 +30,7 @@ l'aperçu Markdown de VS Code.
 | 6 | `0006_drawing.sql` | Table `drawing` : tracés du graphique de l'Analyse, par valeur |
 | 7 | `0007_fundamentals.sql` | Tables `fundamentals_fetch` et `fundamental_value` : comptes annuels de la Recherche avancée (cache) |
 | 8 | `0008_announcements.sql` | Tables `announcement`, `insider_trade`, `announcement_fetch`, `announcement_settings` : annonces de la Recherche avancée (cache) |
+| 9 | `0009_ai.sql` | Tables `document_text` (texte des PDF de résultats, cache) et `ai_summary` (dernière synthèse IA par valeur) |
 
 ---
 
@@ -54,6 +55,7 @@ erDiagram
     announcement ||--o{ insider_trade : "transactions"
     instrument ||--o{ announcement_fetch : "lectures"
     instrument ||--o| announcement_settings : "réglages"
+    instrument ||--o| ai_summary : "synthèse IA"
     app_meta {
         text key PK "referential.euronext.refreshed_at"
         text value
@@ -193,6 +195,21 @@ erDiagram
         text attempted_at "UTC"
         text error
     }
+    document_text {
+        text url PK "PDF de résultats"
+        text fetched_at "UTC"
+        text attempted_at "UTC"
+        int pages
+        text text
+        text error
+    }
+    ai_summary {
+        int instrument_id PK
+        text dossier_hash "empreinte des données"
+        text model "qwen3:30b"
+        text created_at "UTC"
+        text content "Markdown"
+    }
     announcement_settings {
         int instrument_id PK
         text press_name "nom recherché"
@@ -243,6 +260,11 @@ erDiagram
   lecture par source. On peut les vider : tout est relu à la prochaine ouverture (les PDF
   de l'AMF par lots de 12). **`announcement_settings`** garde le nom recherché dans la presse
   quand tu l'as modifié, et la société retrouvée à l'AMF (voir [annonces.md](annonces.md)).
+- **`document_text`** : texte extrait des PDF de résultats pour l'analyse IA, **par URL** (les
+  lignes d'`announcement` sont remplacées à chaque lecture, leur id change). Cache sans
+  limite de durée (un document publié ne change plus) ; on peut le vider.
+  **`ai_summary`** : la dernière synthèse IA de chaque valeur, avec l'empreinte des données
+  envoyées au modèle (voir [ia.md](ia.md)).
 - **`ttf`** est à part, car l'avis de TTF ne référence aucun ordre (une ligne par valeur et
   par jour).
 - **`price_bar`** et **`fx_bar`** ne sont qu'un cache : on peut les vider sans rien perdre.

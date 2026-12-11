@@ -136,6 +136,12 @@ def test_classify_filing():
         c("Informations privilégiées", "Soitec Reports Second Quarter Revenue") == Category.RESULTS
     )
     assert c("Rapports financiers et d'audit annuels", "Document") == Category.RESULTS
+    # Période abrégée suivie de l'année
+    p = "Informations privilégiées"
+    assert c(p, "VINCI : Excellente performance économique au S1 2026") == Category.RESULTS
+    assert c(p, "VINCI - 9M 2026 - nouvelles hausses") == Category.RESULTS
+    assert c(p, "Q3 2026 update") == Category.RESULTS
+    assert c(p, "Accord S1000 signé") == Category.RELEASE
     assert c("Informations privilégiées", "Soitec lance une émission d'obligations") == (
         Category.RELEASE
     )

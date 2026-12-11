@@ -6,8 +6,8 @@ communiqués officiels de la société, articles de la presse financière, vie d
 de vote, franchissements de seuil, rachats d'actions) et **déclarations des dirigeants**
 (leurs achats et ventes de titres).
 
-Ces annonces serviront plus tard de matière à la synthèse par un modèle de langage
-(`LLMProvider`, suite de la phase 5).
+Ces annonces (titres) et le texte des publications de résultats servent de matière à
+l'analyse par un modèle de langage : voir [ia.md](ia.md).
 
 | Quoi | Où |
 |---|---|
@@ -50,7 +50,10 @@ Ces annonces serviront plus tard de matière à la synthèse par un modèle de l
 
 - **Filtres** : Tout, Résultats, Communiqués, Presse, Vie du titre, Dirigeants, avec le
   nombre d'annonces de chacun. « Tout » contient toutes les catégories.
-- **Regroupement par mois**, du plus récent au plus ancien ; date et heure **de Paris**.
+- **10 annonces par page** (`paginate`, `PAGE_SIZE`), du plus récent au plus ancien :
+  « ‹ Plus récentes · Page 2 / 7 · Plus anciennes › » sous la liste. Changer de filtre ou de
+  valeur ramène à la page 1.
+- **Regroupement par mois** (dans la page affichée) ; date et heure **de Paris**.
 - **Liens** : le titre ouvre le document (PDF officiel, article) dans le navigateur du
   système (pywebview ouvre les liens `target="_blank"` à l'extérieur) ; **EN** ouvre la
   version anglaise d'un dépôt.
