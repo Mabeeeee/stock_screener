@@ -4,6 +4,7 @@ import {
   barLayout,
   barPath,
   chartOptions,
+  chartSeries,
   compactAmount,
   formatValue,
   formatRatio,
@@ -105,6 +106,13 @@ function data(over: Partial<Fundamentals>): Fundamentals {
     leverage: ['low', 'low'],
     revenue_cagr: { value: 0.25, years: 1, first: '2024', last: '2025' },
     not_applicable: [],
+    valuation: [
+      { key: 'market_cap', values: [1.2e9, 1.5e9], estimated: [false, false] },
+      { key: 'per', values: [10, null], estimated: [false, false] },
+      { key: 'fcf_yield', values: [0.05, 0.06], estimated: [false, false] },
+    ],
+    valuation_current: { market_cap: 1.8e9, per: 18.5, fcf_yield: 0.04 },
+    market: { price: 30, price_currency: 'EUR', as_of: '2026-12-04T15:00:00Z', converted: false, note: null },
     ...over,
   }
 }
@@ -118,8 +126,10 @@ describe('chiffres clés', () => {
       "Marge d'EBITDA",
       'Dette nette / EBITDA',
       'Free cash-flow',
+      'PER',
     ])
     expect(nbsp(k[0].value)).toBe('1,0 Md€')
+    expect(k[5]).toMatchObject({ value: '18,5×', detail: 'au dernier cours' })
     expect(k[1].detail).toBe('2024 → 2025')
     expect(k[3]).toMatchObject({ value: '1,5×', detail: 'confortable', tone: 'up' })
   })
@@ -142,29 +152,46 @@ describe('chiffres clés', () => {
       'Résultat net',
       'ROE',
       'Fonds propres / bilan',
+      'Cours / actif net',
     ])
+    expect(k[5]).toMatchObject({ value: 'n.s.' })
     expect(k[2].tone).toBe('down')
     expect(nbsp(k[4].value)).toBe('4,5 %')
   })
 })
 
 describe('graphique d’évolution', () => {
-  it('options : postes puis ratios, sans lignes vides', () => {
+  it('options : postes, ratios puis valorisation, sans lignes vides', () => {
     const d = data({
       amounts: [
         { key: 'revenue', values: [1, 2], estimated: [false, false] },
         { key: 'ebitda', values: [null, null], estimated: [false, false] },
       ],
       ratios: [{ key: 'roe', values: [0.1, null], estimated: [false, false] }],
+      valuation: [
+        { key: 'per', values: [null, null], estimated: [false, false] },
+        { key: 'ev_to_ebitda', values: [null, null], estimated: [false, false] },
+      ],
+      valuation_current: { per: 12, ev_to_ebitda: null },
     })
     expect(chartOptions(d)).toEqual([
       { key: 'revenue', label: "Chiffre d'affaires", group: 'amounts' },
       { key: 'roe', label: 'ROE', group: 'ratios' },
+      { key: 'per', label: 'PER', group: 'valuation' },
     ])
     expect(rowValues(d, 'roe')).toEqual([0.1, null])
     expect(rowValues(d, 'inconnu')).toBeNull()
     expect(nbsp(formatValue(d, 'revenue', 2e9))).toBe('2,0 Md€')
     expect(nbsp(formatValue(d, 'roe', 0.1))).toBe('10,0 %')
+  })
+  it('valorisation : barre « Actuel » et formats', () => {
+    const d = data({})
+    expect(chartSeries(d, 'per')).toEqual({ labels: ['2024', '2025', 'Actuel'], values: [10, null, 18.5] })
+    expect(chartSeries(d, 'revenue').labels).toEqual(['2024', '2025'])
+    expect(nbsp(formatValue(d, 'market_cap', 1.8e9))).toBe('1,8 Md€')
+    expect(formatValue(d, 'per', 18.5)).toBe('18,5×')
+    expect(nbsp(formatValue(d, 'fcf_yield', 0.04))).toBe('4,0 %')
+    expect(formatRatio('price_to_book', 0.8, 'EUR')).toBe('0,8×')
   })
   it('barres positives : zéro en bas, la plus grande touche le haut', () => {
     const { bars, zeroY } = barLayout([50, 100, null], 300, 200, { top: 20, bottom: 20 })

@@ -35,6 +35,20 @@ export function applyFilter(items: Announcement[], filter: AnnouncementFilter): 
   return filter === 'ALL' ? items : items.filter((i) => i.category === filter)
 }
 
+/** Annonces affichées par page. */
+export const PAGE_SIZE = 10
+
+/** Page `page` (à partir de 1, ramenée dans les bornes) d'une liste. */
+export function paginate<T>(
+  items: T[],
+  page: number,
+  size = PAGE_SIZE,
+): { items: T[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(items.length / size))
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pages)
+  return { items: items.slice((current - 1) * size, current * size), page: current, pages }
+}
+
 const parisMonth = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', month: 'long', year: 'numeric' })
 const parisKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit' })
 const parisDay = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' })

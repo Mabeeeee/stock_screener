@@ -1,5 +1,7 @@
 // Client de l'API locale. Le frontend ne parle qu'à elle (jamais directement aux sources de données).
 
+import { NdjsonReader, type AiEvent } from './ai'
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -554,6 +556,26 @@ export interface Fundamentals {
   leverage: (Leverage | null)[]
   revenue_cagr: { value: number; years: number; first: string; last: string } | null
   not_applicable: string[]
+  /**
+   * Valorisation au cours de clôture de chaque exercice : capitalisation et valeur
+   * d'entreprise (montants), PER, VE/EBITDA, P/B (en fois), rendements (fractions).
+   */
+  valuation: FundamentalsRow[]
+  /** Mêmes lignes au dernier cours, avec les comptes du dernier exercice. */
+  valuation_current: Record<string, number | null>
+  /** Cours utilisé pour « Actuel » ; null : aucun cours en cache. */
+  market: FundamentalsMarket | null
+}
+
+export interface FundamentalsMarket {
+  /** Devise de cotation. */
+  price: number
+  price_currency: string | null
+  as_of: string
+  /** Cours converti dans la devise des comptes. */
+  converted: boolean
+  /** Valorisation impossible ou approximative : pourquoi. */
+  note: string | null
 }
 
 // --- Recherche avancée : annonces (voir docs/annonces.md) ---
@@ -611,6 +633,53 @@ export interface Announcements {
   press_name: string
   press_name_default: string
   amf_issuer: string | null
+}
+
+// --- Recherche avancée : analyse IA (voir docs/ia.md) ---
+
+export interface AiSummary {
+  content: string
+  created_at: string
+  model: string
+  /** Comptes ou annonces ont changé depuis la synthèse. */
+  stale: boolean
+}
+
+export interface AiState {
+  provider: string
+  model: string
+  reachable: boolean
+  model_ready: boolean
+  /** Quoi faire si le modèle n'est pas prêt. */
+  detail: string | null
+  summary: AiSummary | null
+}
+
+/** Lit un flux NDJSON (POST) et appelle `onEvent` pour chaque événement. */
+async function stream(
+  path: string,
+  body: unknown,
+  onEvent: (event: AiEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+    signal,
+  })
+  if (!response.ok || !response.body) {
+    throw new ApiError(response.status, await errorMessage(response, path))
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  const lines = new NdjsonReader()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    for (const event of lines.push(decoder.decode(value, { stream: true }))) onEvent(event as AiEvent)
+  }
+  for (const event of lines.flush()) onEvent(event as AiEvent)
 }
 
 export const api = {
@@ -680,6 +749,21 @@ export const api = {
     post<Announcements>(`/research/instruments/${instrumentId}/announcements/refresh`),
   setPressName: (instrumentId: number, name: string | null) =>
     put<Announcements>(`/research/instruments/${instrumentId}/press-name`, { name }),
+  aiState: (instrumentId: number) => get<AiState>(`/research/instruments/${instrumentId}/ai`),
+  aiDossier: async (instrumentId: number): Promise<string> => {
+    const path = `/research/instruments/${instrumentId}/ai/dossier`
+    const response = await fetch(`/api${path}`)
+    if (!response.ok) throw new ApiError(response.status, await errorMessage(response, path))
+    return response.text()
+  },
+  aiSummary: (instrumentId: number, onEvent: (e: AiEvent) => void, signal: AbortSignal) =>
+    stream(`/research/instruments/${instrumentId}/ai/summary`, {}, onEvent, signal),
+  aiChat: (
+    instrumentId: number,
+    messages: { role: 'user' | 'assistant'; content: string }[],
+    onEvent: (e: AiEvent) => void,
+    signal: AbortSignal,
+  ) => stream(`/research/instruments/${instrumentId}/ai/chat`, { messages }, onEvent, signal),
   analysisSidebar: () => get<Sidebar>('/analysis/sidebar'),
   recordView: (instrumentId: number) =>
     post<void>('/analysis/recent', { instrument_id: instrumentId }),

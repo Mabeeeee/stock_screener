@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Announcement, Announcements, InsiderSummary } from './api'
-import { applyFilter, dayAndTime, filterOptions, groupByMonth, insiderLine, insiderTone } from './announcements'
+import {
+  applyFilter,
+  dayAndTime,
+  filterOptions,
+  groupByMonth,
+  insiderLine,
+  insiderTone,
+  paginate,
+} from './announcements'
 
 const nbsp = (s: string) => s.replace(/[  ]/g, ' ')
 
@@ -96,5 +104,18 @@ describe('déclarations des dirigeants', () => {
     const s = summary({ kind: 'sell', instrument: 'Option', amount: null, volume: 10 })
     expect(nbsp(insiderLine(s))).toBe('Vente · 10 titres (option)')
     expect(insiderTone(s)).toBe('down')
+  })
+})
+
+describe('pagination', () => {
+  const items = Array.from({ length: 23 }, (_, i) => i)
+  it('10 par page, la dernière incomplète', () => {
+    expect(paginate(items, 1)).toEqual({ items: items.slice(0, 10), page: 1, pages: 3 })
+    expect(paginate(items, 3).items).toEqual([20, 21, 22])
+  })
+  it('page ramenée dans les bornes', () => {
+    expect(paginate(items, 9).page).toBe(3)
+    expect(paginate(items, 0).page).toBe(1)
+    expect(paginate([], 1)).toEqual({ items: [], page: 1, pages: 1 })
   })
 })

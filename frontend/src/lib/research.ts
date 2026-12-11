@@ -123,7 +123,39 @@ export const META: Record<string, Meta> = {
     label: 'Dividendes versés / RN',
     help: "Dividendes payés dans l'exercice rapportés à son résultat net (approximation du taux de distribution).",
   },
+  market_cap: {
+    label: 'Capitalisation',
+    help: "Cours × nombre d'actions, au cours de clôture de l'exercice (Actuel : dernier cours, actions du dernier exercice).",
+  },
+  enterprise_value: {
+    label: "Valeur d'entreprise",
+    help: "Capitalisation + dette nette : ce que coûterait le rachat de toute l'entreprise, dette comprise.",
+  },
+  per: {
+    label: 'PER',
+    help: "Capitalisation / résultat net (cours / bénéfice par action) : nombre d'années de bénéfices payées par le cours. n.s. en cas de perte.",
+  },
+  ev_to_ebitda: {
+    label: 'VE / EBITDA',
+    help: "Valeur d'entreprise / EBITDA : la valorisation dette comprise, rapportée à la rentabilité opérationnelle.",
+  },
+  fcf_yield: {
+    label: 'Rendement FCF',
+    help: 'Free cash-flow / capitalisation : la trésorerie disponible générée pour 100 € de capitalisation.',
+  },
+  price_to_book: {
+    label: 'Cours / actif net',
+    help: 'Capitalisation / capitaux propres (P/B). Sous 1× : la Bourse valorise la société moins que ses fonds propres comptables.',
+  },
+  dividend_yield: {
+    label: 'Rendement du dividende',
+    help: "Dividendes versés dans l'exercice / capitalisation.",
+  },
 }
+
+/** Lignes de valorisation exprimées en montant (les autres sont des multiples ou des %). */
+export const VALUATION_AMOUNTS = new Set(['market_cap', 'enterprise_value'])
+const MULTIPLES = new Set(['net_debt_to_ebitda', 'per', 'ev_to_ebitda', 'price_to_book'])
 
 export function labelOf(key: string, profile: FundamentalsProfile): string {
   const meta = META[key]
@@ -134,7 +166,7 @@ export function labelOf(key: string, profile: FundamentalsProfile): string {
 /** Mise en forme d'un ratio selon sa nature. */
 export function formatRatio(key: string, x: number | null, currency: string | null): string {
   if (x === null) return 'n.s.'
-  if (key === 'net_debt_to_ebitda') return multiple(x)
+  if (MULTIPLES.has(key)) return multiple(x)
   if (key === 'eps') return perShare(x, currency)
   if (key === 'revenue_growth') return signedPct(x)
   return pct(x)
@@ -192,6 +224,15 @@ export function keyFigures(data: Fundamentals): KpiItem[] {
     value: x === null ? 'n.s.' : pct(x),
     tone: x !== null && x < 0 ? 'down' : 'neutral',
   })
+  const valuationKpi = (key: string, label: string): KpiItem => {
+    const x = data.valuation_current?.[key] ?? null
+    return {
+      label,
+      value: x === null ? 'n.s.' : multiple(x),
+      detail: data.market ? 'au dernier cours' : 'pas de cours',
+      tone: 'neutral',
+    }
+  }
   if (data.profile === 'financial') {
     return [
       money('Revenus', amount('revenue')),
@@ -199,6 +240,7 @@ export function keyFigures(data: Fundamentals): KpiItem[] {
       money('Résultat net', amount('net_income')),
       rate('ROE', ratio('roe')),
       rate('Fonds propres / bilan', ratio('equity_to_assets')),
+      valuationKpi('price_to_book', 'Cours / actif net'),
     ]
   }
   const lev = ratio('net_debt_to_ebitda')
@@ -214,35 +256,66 @@ export function keyFigures(data: Fundamentals): KpiItem[] {
       tone: leverageTone(level),
     },
     money('Free cash-flow', amount('free_cash_flow')),
+    valuationKpi('per', 'PER'),
   ]
 }
 
 // --- Graphique d'évolution d'un indicateur ----------------------------------------------
 
+export type ChartGroup = 'amounts' | 'ratios' | 'valuation'
+
 export interface ChartOption {
   key: string
   label: string
-  group: 'amounts' | 'ratios'
+  group: ChartGroup
 }
+
+const GROUPS: ChartGroup[] = ['amounts', 'ratios', 'valuation']
 
 /** Lignes proposées dans le graphique : toutes celles qui ont au moins une valeur. */
 export function chartOptions(data: Fundamentals): ChartOption[] {
-  const pick = (group: 'amounts' | 'ratios') =>
-    data[group]
-      .filter((r) => r.values.some((v) => v !== null))
-      .map((r) => ({ key: r.key, label: labelOf(r.key, data.profile), group }))
-  return [...pick('amounts'), ...pick('ratios')]
+  const current = data.valuation_current ?? {}
+  return GROUPS.flatMap((group) =>
+    (data[group] ?? [])
+      .filter(
+        (r) =>
+          r.values.some((v) => v !== null) ||
+          (group === 'valuation' && (current[r.key] ?? null) !== null),
+      )
+      .map((r) => ({ key: r.key, label: labelOf(r.key, data.profile), group })),
+  )
 }
 
-/** Valeurs d'une ligne (poste ou ratio) ; null si la clé est inconnue. */
+/** Valeurs d'une ligne (poste, ratio ou valorisation) ; null si la clé est inconnue. */
 export function rowValues(data: Fundamentals, key: string): (number | null)[] | null {
-  const row = data.amounts.find((r) => r.key === key) ?? data.ratios.find((r) => r.key === key)
-  return row ? row.values : null
+  for (const group of GROUPS) {
+    const row = (data[group] ?? []).find((r) => r.key === key)
+    if (row) return row.values
+  }
+  return null
 }
 
-/** Mise en forme d'une valeur du graphique, poste ou ratio. */
+/** Barres du graphique : une par exercice, plus « Actuel » pour la valorisation. */
+export function chartSeries(
+  data: Fundamentals,
+  key: string,
+): { labels: string[]; values: (number | null)[] } {
+  const labels = data.years.map((y) => y.label)
+  const values = rowValues(data, key) ?? []
+  if ((data.valuation ?? []).some((r) => r.key === key)) {
+    return { labels: [...labels, 'Actuel'], values: [...values, data.valuation_current?.[key] ?? null] }
+  }
+  return { labels, values }
+}
+
+/** Ligne exprimée en montant (devise des comptes) ? */
+export function isAmount(data: Fundamentals, key: string): boolean {
+  return data.amounts.some((r) => r.key === key) || VALUATION_AMOUNTS.has(key)
+}
+
+/** Mise en forme d'une valeur du graphique, poste, ratio ou valorisation. */
 export function formatValue(data: Fundamentals, key: string, x: number | null): string {
-  if (data.amounts.some((r) => r.key === key)) return compactAmount(x, data.currency)
+  if (isAmount(data, key)) return compactAmount(x, data.currency)
   return formatRatio(key, x, data.currency)
 }
 

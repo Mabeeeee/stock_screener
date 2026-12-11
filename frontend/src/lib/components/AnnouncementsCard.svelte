@@ -10,6 +10,7 @@
     groupByMonth,
     insiderLine,
     insiderTone,
+    paginate,
     type AnnouncementFilter,
   } from '../announcements'
   import { formatDateTime } from '../format'
@@ -28,6 +29,7 @@
   let refreshing = $state(false)
   let error = $state<string | null>(null)
   let filter = $state<AnnouncementFilter>('ALL')
+  let page = $state(1)
   let editing = $state(false)
   let draft = $state('')
 
@@ -36,6 +38,7 @@
     data = null
     error = null
     editing = false
+    page = 1
     loading = true
     api
       .announcements(current)
@@ -76,7 +79,13 @@
     await run(() => api.setPressName(instrumentId, name))
   }
 
-  const shown = $derived(data ? groupByMonth(applyFilter(data.items, filter)) : [])
+  const paged = $derived(paginate(data ? applyFilter(data.items, filter) : [], page))
+  const shown = $derived(groupByMonth(paged.items))
+
+  function setFilter(value: AnnouncementFilter) {
+    filter = value
+    page = 1
+  }
   const failing = $derived(data?.sources.filter((s) => s.active && s.error) ?? [])
 </script>
 
@@ -93,7 +102,7 @@
     <p class="warning state">Annonces indisponibles : {error}</p>
   {:else if data}
     <div class="filters">
-      <SegmentedControl options={filterOptions(data)} bind:value={filter} label="Type d'annonce" />
+      <SegmentedControl options={filterOptions(data)} bind:value={() => filter, setFilter} label="Type d'annonce" />
     </div>
 
     {#if failing.length}
@@ -145,6 +154,13 @@
           {/each}
         </ul>
       {/each}
+      {#if paged.pages > 1}
+        <nav class="pager" aria-label="Pages d'annonces">
+          <button type="button" class="link" disabled={paged.page <= 1} onclick={() => (page = paged.page - 1)}>‹ Plus récentes</button>
+          <span class="muted">Page {paged.page} / {paged.pages}</span>
+          <button type="button" class="link" disabled={paged.page >= paged.pages} onclick={() => (page = paged.page + 1)}>Plus anciennes ›</button>
+        </nav>
+      {/if}
     {/if}
 
     <div class="foot muted">
@@ -184,6 +200,19 @@
 </Card>
 
 <style>
+  .pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin-top: 16px;
+    font-size: var(--text-sm);
+  }
+  .pager .link:disabled {
+    color: var(--color-text-muted);
+    cursor: default;
+    text-decoration: none;
+  }
   .state {
     padding: 24px 0;
   }
