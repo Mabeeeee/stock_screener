@@ -14,9 +14,19 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import delete
 from sqlmodel import Session, col, select
 
-from stock_screener.db.models import FundamentalsFetch, FundamentalValue, Instrument, Listing
+from stock_screener.db.models import (
+    FundamentalsFetch,
+    FundamentalValue,
+    FxBar,
+    Instrument,
+    Listing,
+)
 from stock_screener.db.types import utc_now
 from stock_screener.domain import fundamentals as d
+from stock_screener.domain import multiples as m
+from stock_screener.domain.currency import BASE_CURRENCY, major_currency
+from stock_screener.domain.enums import BarInterval
+from stock_screener.prices import service as prices
 from stock_screener.providers import fundamentals as f
 from stock_screener.providers.fundamentals import (
     FiscalYear,
@@ -26,6 +36,7 @@ from stock_screener.providers.fundamentals import (
 
 MAX_AGE = timedelta(days=7)
 RETRY_AFTER = timedelta(minutes=15)
+FX_MAX_GAP = timedelta(days=15)  # dernier taux de change accepté pour le cours actuel
 
 
 class UnknownInstrumentError(LookupError):
@@ -56,6 +67,17 @@ class CagrOut:
 
 
 @dataclass(frozen=True)
+class MarketOut:
+    """Cours utilisé pour la colonne « Actuel » de la valorisation."""
+
+    price: float  # devise de cotation
+    price_currency: str | None
+    as_of: datetime
+    converted: bool  # cours converti dans la devise des comptes
+    note: str | None  # valorisation impossible ou approximative : pourquoi
+
+
+@dataclass(frozen=True)
 class Fundamentals:
     instrument_id: int
     name: str
@@ -75,15 +97,18 @@ class Fundamentals:
     leverage: list[d.Leverage | None]  # lecture de dette nette / EBITDA, par exercice
     revenue_cagr: CagrOut | None
     not_applicable: list[str]
+    # Valorisation (domain/multiples.py) : une valeur par exercice, et au dernier cours
+    valuation: list[Row]
+    valuation_current: dict[str, float | None]
+    market: MarketOut | None  # None : aucun cours en cache
 
 
-def _ticker(session: Session, instrument_id: int) -> str | None:
-    listing = session.exec(
+def _listing(session: Session, instrument_id: int) -> Listing | None:
+    return session.exec(
         select(Listing).where(
             Listing.instrument_id == instrument_id, col(Listing.is_pricing).is_(True)
         )
     ).first()
-    return listing.ticker if listing else None
 
 
 def _needs_fetch(fetch: FundamentalsFetch | None, ticker: str, now: datetime) -> bool:
@@ -177,7 +202,8 @@ def fundamentals(
     instrument = session.get(Instrument, instrument_id)
     if instrument is None:
         raise UnknownInstrumentError(f"Valeur {instrument_id} inconnue")
-    ticker = _ticker(session, instrument_id)
+    listing = _listing(session, instrument_id)
+    ticker = listing.ticker if listing else None
     fetch = session.get(FundamentalsFetch, instrument_id)
     if ticker is not None and (force or _needs_fetch(fetch, ticker, now)):
         fetch = refresh(session, provider, instrument_id, ticker, now)
@@ -193,6 +219,7 @@ def fundamentals(
 
     labels = [d.year_label(y.period_end) for y in years]
     all_ratios = d.ratios(years)
+    valuation, market = _valuation(session, listing, fetch.currency if fetch else None, years, now)
     cagr = d.revenue_cagr(years)
     return Fundamentals(
         instrument_id=instrument_id,
@@ -232,5 +259,84 @@ def fundamentals(
             if cagr
             else None
         ),
-        not_applicable=list(d.NOT_APPLICABLE[profile]),
+        not_applicable=list(d.NOT_APPLICABLE[profile]) + list(m.NOT_APPLICABLE[profile]),
+        valuation=[
+            Row(key, valuation.by_year[key], [False] * len(years)) for key in m.ROWS[profile]
+        ],
+        valuation_current={key: valuation.current[key] for key in m.ROWS[profile]},
+        market=market,
     )
+
+
+# --- Valorisation ----------------------------------------------------------------------
+
+
+def _fx_series(session: Session, currencies: set[str]) -> dict[str, list[tuple[date, float]]]:
+    out: dict[str, list[tuple[date, float]]] = {}
+    for currency in currencies:
+        rows = session.exec(
+            select(FxBar.ts, FxBar.close)
+            .where(FxBar.currency == currency, FxBar.interval == BarInterval.D1)
+            .order_by(col(FxBar.ts))
+        ).all()
+        out[currency] = [(ts.date(), close) for ts, close in rows]
+    return out
+
+
+def _valuation(
+    session: Session,
+    listing: Listing | None,
+    accounts_currency: str | None,
+    years: list[FiscalYear],
+    now: datetime,
+) -> tuple[m.Multiples, MarketOut | None]:
+    """Multiples par exercice (cours à la clôture) et au dernier cours, en devise des comptes."""
+    empty = m.multiples(years, [None] * len(years), None)
+    if listing is None or listing.id is None or not years:
+        return empty, None
+    quote = prices.latest_quote(session, listing.id, now)
+    if quote is None:
+        return empty, None
+
+    daily = prices.load_bars(session, listing.id, BarInterval.D1)
+    closes = [(b.ts.date(), b.close) for b in daily]
+    quote_currency = listing.currency
+    needed = {major_currency(c)[0] for c in (quote_currency, accounts_currency) if c} - {
+        BASE_CURRENCY
+    }
+    converted = len({major_currency(c)[0] for c in (quote_currency, accounts_currency) if c}) > 1
+    fx = _fx_series(session, needed if converted else set())
+
+    def rate_on(day: date, gap: timedelta):
+        return lambda currency: m.value_at(fx.get(currency, []), day, gap)
+
+    year_prices = [
+        m.convert(
+            m.value_at(closes, y.period_end),
+            quote_currency,
+            accounts_currency,
+            rate_on(y.period_end, m.MAX_PRICE_GAP),
+        )
+        for y in years
+    ]
+    current = m.convert(
+        quote.price, quote_currency, accounts_currency, rate_on(now.date(), FX_MAX_GAP)
+    )
+
+    note = None
+    if converted and current is None:
+        pair = ", ".join(f"EUR/{c}" for c in sorted(needed))
+        note = (
+            f"Pas de taux de change {pair} en cache : la valorisation sera calculée "
+            "après la prochaine mise à jour des cours."
+        )
+    elif years[-1].values.get(f.SHARES) is None:
+        note = "Nombre d'actions non fourni par la source : capitalisation impossible."
+    market = MarketOut(
+        price=quote.price,
+        price_currency=quote_currency,
+        as_of=quote.as_of,
+        converted=converted,
+        note=note,
+    )
+    return m.multiples(years, year_prices, current), market
