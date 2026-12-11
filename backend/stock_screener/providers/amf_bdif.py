@@ -13,7 +13,6 @@ qu'utilise le site. Elle peut changer sans prévenir.
 Voir docs/annonces.md.
 """
 
-import io
 import json
 from collections import Counter
 from datetime import UTC, datetime
@@ -24,6 +23,7 @@ from stock_screener.providers.news import (
     Issuer,
     NewsError,
     http_get,
+    pdf_text,
 )
 from stock_screener.referential.normalize import normalize
 
@@ -95,14 +95,11 @@ class AmfBdif:
         return parse_declarations(results, since)
 
     def document_text(self, url: str) -> str:
-        import pdfplumber
-
         try:
             data = self._get(url, None)
         except Exception as exc:
             raise NewsError(f"Déclaration AMF illisible : {exc}") from exc
         try:
-            with pdfplumber.open(io.BytesIO(data)) as pdf:
-                return "\n".join(page.extract_text() or "" for page in pdf.pages)
+            return pdf_text(data)[0]
         except Exception as exc:
             raise NewsError(f"Déclaration AMF illisible : {exc}") from exc

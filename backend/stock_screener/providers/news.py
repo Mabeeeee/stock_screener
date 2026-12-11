@@ -39,6 +39,18 @@ def http_get(url: str, params: dict[str, str] | None = None) -> bytes:
     return response.content
 
 
+def pdf_text(data: bytes, max_pages: int | None = None) -> tuple[str, int]:
+    """Texte d'un PDF (pages lues, dans la limite de `max_pages`). Lève une exception si le
+    document est illisible."""
+    import io
+
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        pages = pdf.pages if max_pages is None else pdf.pages[:max_pages]
+        return "\n".join(page.extract_text() or "" for page in pages), len(pages)
+
+
 class NewsError(RuntimeError):
     """La source n'a pas répondu (réseau, limitation, format inattendu)."""
 
